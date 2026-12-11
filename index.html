@@ -175,6 +175,7 @@
   .svr-table tbody tr { cursor: pointer; }
   .svr-table tbody tr:hover td { background: var(--color-panel); }
   .svr-table tr.svr-sel td { font-weight: 600; }
+  .svr-chip { display: inline-block; font-size: var(--cds-font-size-caption); padding: 1px 8px; border-radius: 999px; font-weight: 500; border: 1px solid currentColor; }
   .svr-notes summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); }
   .svr-notes ul { margin: var(--cds-gap-sm) 0 0; padding-left: 1.2em; line-height: 1.55; max-width: 75ch; }
 </style>
@@ -276,6 +277,56 @@
     <div class="svr-chart dash-skeleton" id="incr-chart" data-draw="incr" data-source="stats"></div>
   </section>
 
+  <h2 class="svr-part" id="iroas-channels">Incremental ROAS, channel by channel</h2>
+  <p class="svr-sub">Incremental ROAS (iROAS) is the extra weekly revenue that came with each extra ₹1 of weekly spend, measured from week-on-week changes. Above 1×, an extra rupee of spend brought back more than a rupee of revenue. Revenue here is net sales, not margin, so the bar for paying back on profit sits higher than 1×.</p>
+
+  <section id="iroas-verdict" class="svr-sec">
+    <p class="svr-read" data-draw="iverdict" data-source="iroas_ch"></p>
+  </section>
+
+  <section id="iroas-range" class="svr-sec">
+    <h3>Incremental ROAS with its likely range</h3>
+    <p class="svr-sub">The line around each dot is an approximate 95% range for the true incremental ROAS. A wide line means the weekly figures are too noisy to pin it down. The dashed line is 1×.</p>
+    <div class="svr-legend"><span><i class="svr-sw" data-c="5"></i>Incremental ROAS, with range</span><span><i class="svr-sw" data-c="4"></i>Average ROAS</span></div>
+    <div class="svr-chart dash-skeleton" id="iroas-forest" data-draw="iforest" data-source="iroas_ch"></div>
+  </section>
+
+  <section id="iroas-table" class="svr-sec">
+    <h3>Incremental ROAS figures</h3>
+    <p class="svr-sub">"Pays back" means the whole range sits above 1×. "Unclear" means the range crosses 1×. "Incremental share" is incremental ROAS as a share of average ROAS: low shares mean most of the channel's revenue arrives whether or not spend moves.</p>
+    <div class="svr-tablewrap">
+      <table class="svr-table" data-source="iroas_ch" data-row-key="channel">
+        <thead><tr>
+          <th data-field="channel">Channel</th>
+          <th data-field="roas">Average ROAS</th>
+          <th data-field="iroas">Incremental ROAS</th>
+          <th data-field="lo">Range, low</th>
+          <th data-field="hi">Range, high</th>
+          <th data-field="share_pct">Incremental share</th>
+          <th data-field="weeks">Week pairs</th>
+          <th data-field="verdict">Extra spend</th>
+        </tr></thead>
+        <tbody data-draw="itbl"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="iroas-quarters" class="svr-sec">
+    <h3>Incremental ROAS by quarter</h3>
+    <p class="svr-sub">Each cell uses the week-on-week changes inside that quarter, about 12 of them, so single cells are noisy. Read the run of a row rather than any one cell. Blank cells had too few weeks or no change in spend. Q4 2026 runs to 29 Nov only.</p>
+    <div class="svr-legend"><span><i class="svr-sw" data-c="5"></i>Below 1×</span><span><i class="svr-sw" data-c="1"></i>Above 1×</span><span>Deeper shade is further from 1×</span></div>
+    <div class="svr-chart dash-skeleton" id="iroas-quarter-chart" data-draw="iqhm" data-source="iroas_q iroas_ch"></div>
+  </section>
+
+  <section id="iroas-panels" class="svr-sec">
+    <h3>Week-on-week changes, channel by channel</h3>
+    <p class="svr-sub">One dot per week: change in spend (across) against change in revenue (up), each panel on its own scales. The slope of the dashed line is that channel's incremental ROAS.</p>
+    <div class="svr-multi dash-skeleton" id="iroas-multi" data-draw="imulti" data-source="changes iroas_ch"></div>
+  </section>
+
+
+  <h2 class="svr-part" id="correlation-part">Correlation and channel figures</h2>
+
   <section id="correlation" class="svr-sec">
     <h3>Spend and revenue correlation, channel by channel</h3>
     <p class="svr-sub">Daily spend (across) against daily revenue (up), one dot per day, each panel on its own scales. The figure beside each name is the daily correlation r.</p>
@@ -315,6 +366,7 @@
       <li>Purplle, Cred and Smytten are kept by hand and are blank from 23 Nov 2026. Those days are skipped for those channels and count as zero in "All channels".</li>
       <li>ROAS is total revenue ÷ total spend, worked out from the sums and never averaged.</li>
       <li>Incremental ROAS is the slope of a straight line fitted to the weekly changes: for consecutive full weeks, the change in revenue against the change in spend. A channel whose spend barely changes week to week gives a noisy estimate; read it beside the weekly-change r.</li>
+      <li>The range around incremental ROAS is an approximate 95% interval from the fitted line's standard error. It assumes weeks are independent, which they are not quite, so treat it as a lower bound on the real uncertainty.</li>
       <li>Correlation (Pearson r) runs from −1 to 1. Above 0.7 is strong, 0.4 to 0.7 moderate, below 0.4 weak.</li>
       <li>Correlation of daily figures picks up any shared trend or season, such as both growing through the winter. The correlation of week-on-week changes removes most of that, so it is the better guide to whether moving spend moves revenue.</li>
       <li>Correlation does not prove cause. Spend is often raised for sales events that would lift revenue anyway, which also pushes incremental ROAS up.</li>
@@ -484,12 +536,74 @@
       return out;
     },
   });
+
+  dash.calc('iroas_ch', {
+    title: 'Incremental ROAS by channel, with its range',
+    description: 'Per channel: slope of week-on-week revenue change on spend change (incremental ROAS), its standard error, an approximate 95% range, the number of week pairs, average ROAS, incremental as a share of average, and whether the range sits above, across or below 1×.',
+    inputs: ['changes', 'stats'],
+    fn: (changes, stats) => {
+      const by = new Map();
+      for (const c of changes) {
+        if (!by.has(c.channel)) by.set(c.channel, []);
+        by.get(c.channel).push(c);
+      }
+      const out = [];
+      for (const s of stats) {
+        const c = by.get(s.channel) || [];
+        const n = c.length;
+        let iroas = null, se = null;
+        if (n >= 3) {
+          const mx = c.reduce((a, r) => a + r.d_spend, 0) / n, my = c.reduce((a, r) => a + r.d_revenue, 0) / n;
+          let sxx = 0, sxy = 0, syy = 0;
+          for (const r of c) { const x = r.d_spend - mx, y = r.d_revenue - my; sxx += x * x; sxy += x * y; syy += y * y; }
+          if (sxx > 0) { iroas = sxy / sxx; se = Math.sqrt(Math.max(0, syy - iroas * sxy) / (n - 2) / sxx); }
+        }
+        const t = n > 2 ? 1.96 + 2.4 / (n - 2) : null;
+        const lo = iroas == null ? null : iroas - t * se, hi = iroas == null ? null : iroas + t * se;
+        const verdict = iroas == null ? 'Not enough data' : lo > 1 ? 'Pays back' : hi < 1 ? 'Below 1×' : 'Unclear';
+        out.push({
+          channel: s.channel, weeks: n, roas: s.roas, iroas, se, lo, hi,
+          share_pct: iroas != null && s.roas ? Math.round((iroas / s.roas) * 100) : null, verdict,
+        });
+      }
+      return out.sort((a, b) => (a.channel === 'All channels' ? -1 : b.channel === 'All channels' ? 1 : (b.iroas ?? -1e9) - (a.iroas ?? -1e9)));
+    },
+  });
+
+  dash.calc('iroas_q', {
+    title: 'Incremental ROAS by quarter',
+    description: 'Per channel and calendar quarter: slope of week-on-week revenue change on spend change, from the week pairs whose later week starts in that quarter; left empty with fewer than 6 pairs or no change in spend.',
+    inputs: ['changes'],
+    fn: (changes) => {
+      const by = new Map();
+      for (const c of changes) {
+        const y = c.week.slice(0, 4), m = +c.week.slice(5, 7);
+        const quarter = y + '-Q' + (Math.floor((m - 1) / 3) + 1);
+        const k = c.channel + '|' + quarter;
+        if (!by.has(k)) by.set(k, { channel: c.channel, quarter, pts: [] });
+        by.get(k).pts.push(c);
+      }
+      const out = [];
+      for (const g of by.values()) {
+        const n = g.pts.length;
+        let iroas = null;
+        if (n >= 6) {
+          const mx = g.pts.reduce((a, r) => a + r.d_spend, 0) / n, my = g.pts.reduce((a, r) => a + r.d_revenue, 0) / n;
+          let sxx = 0, sxy = 0;
+          for (const r of g.pts) { const x = r.d_spend - mx; sxx += x * x; sxy += x * (r.d_revenue - my); }
+          if (sxx > 0) iroas = sxy / sxx;
+        }
+        out.push({ channel: g.channel, quarter: g.quarter, weeks: n, iroas });
+      }
+      return out.sort((a, b) => (a.channel === b.channel ? (a.quarter < b.quarter ? -1 : 1) : a.channel < b.channel ? -1 : 1));
+    },
+  });
 </script>
 
 <script>
   window.SVR = (() => {
     const state = { ch: 'All channels' };
-    const DRAWS = ['channel', 'k-spend', 'k-rev', 'k-roas', 'k-iroas', 'k-r', 'k-rc', 'read', 'ts', 'roas', 'scatter', 'lag', 'dchg', 'tot', 'mmulti', 'roasbars', 'heat', 'incr', 'cmulti', 'corrs', 'tbl'];
+    const DRAWS = ['channel', 'k-spend', 'k-rev', 'k-roas', 'k-iroas', 'k-r', 'k-rc', 'read', 'ts', 'roas', 'scatter', 'lag', 'dchg', 'tot', 'mmulti', 'roasbars', 'heat', 'incr', 'iverdict', 'iforest', 'itbl', 'iqhm', 'imulti', 'cmulti', 'corrs', 'tbl'];
     const col = (i) => dash.colors[i] || dash.colors[i % dash.colors.length];
     const inr = (v) => {
       if (v == null || isNaN(v)) return '—';
@@ -1096,6 +1210,195 @@
         .on('pointerleave', () => { tip.hidden = true; })
         .on('click', () => S.setCh(r.channel));
     });
+  });
+
+  // ---- Incremental ROAS, channel by channel ----
+  const iTicks = (x, iw) => {
+    const cand = [-100, -50, -20, -10, -5, -2, -1, 0, 1, 2, 5, 10, 20, 50, 100];
+    const [d0, d1] = x.domain();
+    const out = [];
+    for (const t of cand) {
+      if (t < d0 || t > d1) continue;
+      if (out.length && x(t) - x(out[out.length - 1]) < 30) continue;
+      out.push(t);
+    }
+    return out;
+  };
+  const verdictColor = (v) => (v === 'Pays back' ? 'var(--color-ok)' : v === 'Below 1×' ? 'var(--color-bad)' : 'var(--color-warn)');
+
+  dash.draw('iverdict', (el) => {
+    const d = dash.data('iroas_ch');
+    if (d.status !== 'ok') { el.textContent = ''; return; }
+    const rows = d.data.filter((r) => r.channel !== 'All channels');
+    const all = d.data.find((r) => r.channel === 'All channels');
+    const groups = ['Pays back', 'Unclear', 'Below 1×'].map((v) => [v, rows.filter((r) => r.verdict === v)]);
+    const parts = [];
+    const add = (...xs) => xs.forEach((x) => parts.push(typeof x === 'string' ? document.createTextNode(x) : x));
+    if (all && all.iroas != null) {
+      const w = 'channel=All%20channels';
+      add('Across all channels, an extra ₹1 of weekly spend came with ₹', S.mark(all.iroas.toFixed(2), 'iroas_ch', 'iroas', w, 'b'), ' of extra revenue (likely between ₹', S.mark(all.lo.toFixed(2), 'iroas_ch', 'lo', w, 'b'), ' and ₹', S.mark(all.hi.toFixed(2), 'iroas_ch', 'hi', w, 'b'), '), against an average ROAS of ', S.mark(S.x2(all.roas), 'iroas_ch', 'roas', w, 'b'), '. ');
+    }
+    const lead = { 'Pays back': 'Extra spend clearly paid back on ', 'Unclear': 'It is unclear on ', 'Below 1×': 'Extra spend brought back less than ₹1 on ' };
+    for (const [v, list] of groups) {
+      if (!list.length) continue;
+      add(lead[v] + list.length + (list.length === 1 ? ' channel: ' : ' channels: '));
+      list.forEach((r, i) => {
+        add(r.channel + ' (', S.mark(S.x2(r.iroas), 'iroas_ch', 'iroas', 'channel=' + S.enc(r.channel), 'b'), ')');
+        add(i < list.length - 2 ? ', ' : i === list.length - 2 ? ' and ' : '. ');
+      });
+    }
+    el.replaceChildren(...parts);
+  });
+
+  dash.draw('iforest', (el) => {
+    const st = S.status('iroas_ch'); if (st !== 'ok') return S.placeholder(el, st);
+    el.classList.remove('dash-skeleton');
+    const rows = dash.data('iroas_ch').data.filter((r) => r.iroas != null);
+    el.replaceChildren();
+    const W = el.clientWidth || 600, rh = 30, ih = rows.length * rh, H = ih + 30;
+    const svg = d3.select(el).append('svg').attr('class', 'svr-svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Incremental ROAS for each channel with its approximate 95% range, beside average ROAS');
+    const m = { t: 4, r: 16, b: 26, l: S.labelWidth(svg, rows.map((r) => r.channel)) + 14 };
+    const iw = Math.max(60, W - m.l - m.r);
+    const vals = rows.flatMap((r) => [r.lo, r.hi, r.roas]).filter((v) => v != null);
+    const x = d3.scaleSymlog().constant(1).domain([Math.min(0, d3.min(vals)), d3.max(vals) * 1.15]).range([0, iw]);
+    const ticks = iTicks(x, iw);
+    const g = svg.append('g').attr('transform', `translate(${m.l},${m.t})`);
+    g.append('g').attr('class', 'svr-grid').selectAll('line').data(ticks).join('line').attr('x1', x).attr('x2', x).attr('y1', 0).attr('y2', ih);
+    g.append('g').attr('class', 'svr-axis').attr('transform', `translate(0,${ih})`).call(d3.axisBottom(x).tickValues(ticks).tickFormat((v) => d3.format('~g')(v) + '×').tickSizeOuter(0));
+    g.append('line').attr('class', 'svr-ref').attr('x1', x(1)).attr('x2', x(1)).attr('y1', 0).attr('y2', ih);
+    const cI = S.col(5), cA = S.col(4);
+    const tip = S.mkTip(el);
+    rows.forEach((r, i) => {
+      const yy = i * rh + rh / 2;
+      S.chLabel(g, r.channel, yy);
+      const row = g.append('g').attr('transform', `translate(0,${yy})`);
+      row.append('line').attr('x1', x(r.lo)).attr('x2', x(r.hi)).style('stroke', cI).attr('stroke-width', 3).attr('stroke-linecap', 'round').attr('stroke-opacity', 0.35);
+      row.append('circle').attr('class', 'svr-dot').attr('cx', x(r.roas)).attr('r', 4).style('fill', cA);
+      row.append('circle').attr('class', 'svr-dot').attr('cx', x(r.iroas)).attr('r', 6).style('fill', cI);
+      row.append('rect').attr('x', -m.l).attr('y', -rh / 2).attr('width', W).attr('height', rh).attr('fill', 'transparent').style('cursor', 'pointer')
+        .on('pointermove', (ev) => {
+          const [px, py] = d3.pointer(ev, el);
+          S.showTip(tip, el, px, py, r.channel, [['Incremental ROAS', S.x2(r.iroas), cI], ['Likely range', S.x2(r.lo) + ' to ' + S.x2(r.hi)], ['Average ROAS', S.x2(r.roas), cA], ['Week pairs', String(r.weeks)], ['Extra spend', r.verdict]]);
+        })
+        .on('pointerleave', () => { tip.hidden = true; })
+        .on('click', () => S.setCh(r.channel));
+    });
+  });
+
+  dash.draw('itbl', (tb) => {
+    const d = dash.data('iroas_ch');
+    if (d.status !== 'ok') { tb.replaceChildren(); return; }
+    tb.replaceChildren(...d.data.map((r) => {
+      const tr = document.createElement('tr');
+      if (r.channel === S.state.ch) tr.className = 'svr-sel';
+      const cells = [r.channel, S.x2(r.roas), S.x2(r.iroas), S.x2(r.lo), S.x2(r.hi), r.share_pct == null ? '—' : r.share_pct + '%', String(r.weeks)];
+      for (const v of cells) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }
+      const td = document.createElement('td');
+      const chip = document.createElement('span');
+      chip.className = 'svr-chip';
+      chip.style.color = verdictColor(r.verdict);
+      chip.textContent = r.verdict;
+      td.appendChild(chip);
+      tr.appendChild(td);
+      tr.tabIndex = 0;
+      tr.onclick = () => S.setCh(r.channel);
+      tr.onkeydown = (e) => { if (e.key === 'Enter') S.setCh(r.channel); };
+      return tr;
+    }));
+  });
+
+  dash.draw('iqhm', (el) => {
+    const st = S.status('iroas_q', 'iroas_ch'); if (st !== 'ok') return S.placeholder(el, st);
+    el.classList.remove('dash-skeleton');
+    const data = dash.data('iroas_q').data;
+    const order = dash.data('iroas_ch').data.filter((r) => r.iroas != null).map((r) => r.channel);
+    const quarters = [...new Set(data.map((r) => r.quarter))].sort();
+    const qLabel = (q) => q.slice(5) + " '" + q.slice(2, 4);
+    el.replaceChildren();
+    const W = el.clientWidth || 600, rh = 26, ih = order.length * rh, H = ih + 30;
+    const svg = d3.select(el).append('svg').attr('class', 'svr-svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Incremental ROAS for each channel in each quarter');
+    const m = { t: 2, r: 8, b: 26, l: S.labelWidth(svg, order) + 14 };
+    const iw = Math.max(60, W - m.l - m.r);
+    const x = d3.scaleBand().domain(quarters).range([0, iw]).paddingInner(0.06);
+    const g = svg.append('g').attr('transform', `translate(${m.l},${m.t})`);
+    const step = Math.max(1, Math.ceil(52 / x.step()));
+    g.append('g').attr('class', 'svr-axis').attr('transform', `translate(0,${ih})`)
+      .call(d3.axisBottom(x).tickValues(quarters.filter((d, i) => i % step === 0)).tickFormat(qLabel).tickSize(0).tickPadding(8))
+      .call((s) => s.select('.domain').remove());
+    const idx = new Map(data.map((r) => [r.channel + '|' + r.quarter, r]));
+    const showText = x.bandwidth() >= 38;
+    const tip = S.mkTip(el);
+    order.forEach((ch, i) => {
+      S.chLabel(g, ch, i * rh + rh / 2);
+      for (const q of quarters) {
+        const r = idx.get(ch + '|' + q);
+        const v = r ? r.iroas : null;
+        const cell = g.append('rect').attr('x', x(q)).attr('y', i * rh + 2).attr('width', x.bandwidth()).attr('height', rh - 4).attr('rx', 2);
+        if (v == null) cell.attr('fill', 'none').style('stroke', 'var(--cds-chart-grid)');
+        else {
+          const strength = v <= 0 ? 0.6 : Math.min(0.6, 0.12 + 0.22 * Math.abs(Math.log2(v)));
+          cell.style('fill', v >= 1 ? S.col(1) : S.col(5)).attr('fill-opacity', strength);
+          if (showText) {
+            g.append('text').attr('class', 'svr-lbl').attr('x', x(q) + x.bandwidth() / 2).attr('y', i * rh + rh / 2).attr('dy', '0.32em')
+              .attr('text-anchor', 'middle').style('pointer-events', 'none').text(Math.abs(v) >= 10 ? Math.round(v) + '×' : v.toFixed(1) + '×');
+          }
+        }
+        cell.style('cursor', 'pointer')
+          .on('pointermove', (ev) => {
+            const [px, py] = d3.pointer(ev, el);
+            S.showTip(tip, el, px, py, ch + ', ' + qLabel(q), [['Incremental ROAS', v == null ? 'not enough data' : S.x2(v), v == null ? null : v >= 1 ? S.col(1) : S.col(5)], ['Week pairs', r ? String(r.weeks) : '0']]);
+          })
+          .on('pointerleave', () => { tip.hidden = true; })
+          .on('click', () => S.setCh(ch));
+      }
+    });
+  });
+
+  dash.draw('imulti', (el) => {
+    const st = S.status('changes', 'iroas_ch'); if (st !== 'ok') return S.placeholder(el, st);
+    el.classList.remove('dash-skeleton');
+    const stats = dash.data('iroas_ch').data.filter((r) => r.iroas != null);
+    const by = d3.group(dash.data('changes').data, (r) => r.channel);
+    const ps = S.panels(el, stats.map((r) => r.channel), (name) => {
+      const r = stats.find((s) => s.channel === name);
+      const s = document.createElement('span');
+      s.append('iROAS ', S.mark(S.x2(r.iroas), 'iroas_ch', 'iroas', 'channel=' + S.enc(name)));
+      return s;
+    });
+    const c = S.col(5);
+    for (const p of ps) {
+      const rows = (by.get(p.name) || []).map((r) => ({ ...r, d: S.pd(r.week) }));
+      const stat = stats.find((s) => s.channel === p.name);
+      if (rows.length < 3) { p.chart.replaceChildren(S.msg('Too few weeks.')); continue; }
+      const ex = d3.extent(rows, (r) => r.d_spend), ey = d3.extent(rows, (r) => r.d_revenue);
+      const x = d3.scaleLinear().domain([Math.min(0, ex[0]), Math.max(0, ex[1])]).nice(3);
+      const xd = x.domain();
+      const f = S.frame(p.chart, { H: 160, x, yDomain: [Math.min(0, ey[0]), Math.max(0, ey[1])], yTicks: 3, yFmt: S.inrAxis, xFmt: S.inrAxis, xTickValues: [xd[0], xd[1]], label: `Week-on-week change in spend against change in revenue for ${p.name}`, m0: { t: 6, r: 8 } });
+      f.g.append('line').attr('class', 'svr-zero').attr('x1', f.x(0)).attr('x2', f.x(0)).attr('y1', 0).attr('y2', f.ih);
+      f.g.append('line').attr('class', 'svr-zero').attr('x1', 0).attr('x2', f.iw).attr('y1', f.y(0)).attr('y2', f.y(0));
+      f.g.append('g').selectAll('circle').data(rows).join('circle')
+        .attr('cx', (r) => f.x(r.d_spend)).attr('cy', (r) => f.y(r.d_revenue)).attr('r', 2.6)
+        .style('fill', c).attr('fill-opacity', 0.55);
+      if (stat && stat.iroas) {
+        const mx = d3.mean(rows, (r) => r.d_spend), my = d3.mean(rows, (r) => r.d_revenue), b0 = my - stat.iroas * mx;
+        const [y0, y1] = f.y.domain();
+        const pr = [(y0 - b0) / stat.iroas, (y1 - b0) / stat.iroas].sort((u, v) => u - v);
+        const a = Math.max(xd[0], pr[0]), b = Math.min(xd[1], pr[1]);
+        if (b > a) f.g.append('line').attr('class', 'svr-ref').attr('x1', f.x(a)).attr('x2', f.x(b)).attr('y1', f.y(b0 + stat.iroas * a)).attr('y2', f.y(b0 + stat.iroas * b));
+      }
+      const hi = f.g.append('circle').attr('r', 4.5).attr('class', 'svr-dot').style('fill', c).style('display', 'none');
+      const tip = S.mkTip(p.chart);
+      const del = d3.Delaunay.from(rows, (r) => f.x(r.d_spend), (r) => f.y(r.d_revenue));
+      f.g.append('rect').attr('width', f.iw).attr('height', f.ih).attr('fill', 'transparent').style('touch-action', 'pan-y')
+        .on('pointermove', (ev) => {
+          const [mx, my] = d3.pointer(ev, f.g.node());
+          const r = rows[del.find(mx, my)];
+          hi.attr('cx', f.x(r.d_spend)).attr('cy', f.y(r.d_revenue)).style('display', null);
+          const [px, py] = d3.pointer(ev, p.chart);
+          S.showTip(tip, p.chart, px, py, 'Week of ' + S.fd(r.d), [['Spend change', S.inr(r.d_spend)], ['Revenue change', S.inr(r.d_revenue), c]]);
+        })
+        .on('pointerleave', () => { hi.style('display', 'none'); tip.hidden = true; });
+    }
   });
 
   // Table rows
