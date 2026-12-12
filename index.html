@@ -87,7 +87,7 @@
       const fn = draws.get(name);
       if (!fn) return;
       document.querySelectorAll(`[data-draw="${name}"]`).forEach((el) => {
-        if (el.closest('[hidden]')) return;
+        if (el.parentElement && el.parentElement.closest('[hidden]')) return;
         try { fn(el); } catch (e) { console.error(`Drawing "${name}" failed`, e); }
       });
     };
@@ -666,7 +666,7 @@
       if (a >= 1e3) return sg + '₹' + g(+(a / 1e3).toFixed(1)) + 'k';
       return sg + '₹' + g(a);
     };
-    const r2 = (v) => (v == null || isNaN(v) ? '—' : v.toFixed(2));
+    const r2 = (v) => (v == null || isNaN(v) ? '—' : (Math.abs(v) < 0.005 ? 0 : v).toFixed(2));
     const x2 = (v) => (v == null || isNaN(v) ? '—' : v.toFixed(2) + '×');
     const pd = d3.utcParse('%Y-%m-%d');
     const pm = d3.utcParse('%Y-%m');
