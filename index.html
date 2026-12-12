@@ -95,14 +95,23 @@
       if (fn) { draws.set(name, fn); if (ready) run(name); } else run(name);
     };
     const runAll = () => draws.forEach((_, n) => run(n));
-    const load = (id, rows) => {
-      sources[id] = { status: 'ok', data: rows, columns: rows.columns || [] };
+    // The dataset is kept whole; a date range narrows it, and every calculation and drawing reruns.
+    let base = null, range = null;
+    const recompute = () => {
+      const { id, rows } = base;
+      const sel = range ? rows.filter((r) => r.date >= range[0] && r.date <= range[1]) : rows.slice();
+      sel.columns = rows.columns;
+      sources[id] = { status: 'ok', data: sel, columns: rows.columns || [] };
       for (const c of calcs) {
         try { sources[c.id] = { status: 'ok', data: c.fn(...c.inputs.map((i) => data(i).data)) }; }
         catch (e) { console.error(`Calculation "${c.id}" failed`, e); sources[c.id] = { status: 'error', data: [] }; }
       }
-      ready = true;
       runAll();
+    };
+    const load = (id, rows) => {
+      base = { id, rows };
+      ready = true;
+      recompute();
       let w = document.documentElement.clientWidth, t;
       window.addEventListener('resize', () => {
         clearTimeout(t);
@@ -110,7 +119,9 @@
       });
       window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', runAll);
     };
-    return { data, calc, draw, colors, load, onData: () => {}, setLink: () => {}, params: () => ({}) };
+    const setRange = (from, to) => { range = from && to ? [from, to] : null; if (base) recompute(); };
+    const getRange = () => range;
+    return { data, calc, draw, colors, load, setRange, getRange, onData: () => {}, setLink: () => {}, params: () => ({}) };
   })();
 </script>
 </head>
@@ -176,6 +187,14 @@
   .svr-table tbody tr:hover td { background: var(--color-panel); }
   .svr-table tr.svr-sel td { font-weight: 600; }
   .svr-chip { display: inline-block; font-size: var(--cds-font-size-caption); padding: 1px 8px; border-radius: 999px; font-weight: 500; border: 1px solid currentColor; }
+  .svr-datebar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--color-bg); border-bottom: 1px solid var(--color-border-line); padding-block: 10px; margin-inline: -4px; padding-inline: 4px; }
+  .svr-datebar-in { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--cds-gap-md); }
+  .svr-field { display: grid; gap: 4px; }
+  .svr-field label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); text-transform: uppercase; letter-spacing: .06em; }
+  .svr-date { font: inherit; color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 6px 10px; min-width: 0; }
+  .svr-date:focus-visible { outline: 2px solid var(--c1); outline-offset: 2px; }
+  .svr-datebar-sum { margin: 0 0 6px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+  .svr-warn { margin: 8px 0 0; font-size: var(--cds-font-size-caption); color: var(--color-warn); }
   .svr-notes summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); }
   .svr-notes ul { margin: var(--cds-gap-sm) 0 0; padding-left: 1.2em; line-height: 1.55; max-width: 75ch; }
 </style>
@@ -186,6 +205,33 @@
     <p class="svr-lede">Across the 12 channels that report both spend and revenue, daily revenue and daily spend correlate at r&nbsp;=&nbsp;<b data-draw="t-r">—</b>, and week-on-week changes in the two correlate at r&nbsp;=&nbsp;<b data-draw="t-rc">—</b>. Every ₹1 of spend came with ₹<b data-draw="t-roas">—</b> of revenue on average, but an extra ₹1 in a week came with only ₹<b data-draw="t-iroas">—</b> more, over <span data-draw="t-range">—</span>.</p>
   </header>
 
+  <div class="svr-datebar" id="dates" role="group" aria-label="Date range">
+    <div class="svr-datebar-in">
+      <div class="svr-field">
+        <label for="f-preset">Dates</label>
+        <select id="f-preset" class="dash-select">
+          <option value="all">All dates</option>
+          <option value="d30">Last 30 days</option>
+          <option value="d90">Last 90 days</option>
+          <option value="m6">Last 6 months</option>
+          <option value="fyprev">Previous financial year</option>
+          <option value="fycur">This financial year to date</option>
+          <option value="custom">Custom</option>
+        </select>
+      </div>
+      <div class="svr-field">
+        <label for="f-from">From</label>
+        <input type="date" id="f-from" class="svr-date">
+      </div>
+      <div class="svr-field">
+        <label for="f-to">To</label>
+        <input type="date" id="f-to" class="svr-date">
+      </div>
+      <p class="svr-datebar-sum">Showing <span data-draw="t-range">—</span><span data-draw="t-days"></span></p>
+    </div>
+    <p class="svr-warn" data-draw="range-note" hidden></p>
+  </div>
+
   <h2 class="svr-part" id="one-channel">One channel at a time</h2>
 
   <div class="svr-controls">
@@ -195,7 +241,7 @@
 
   <section id="summary" class="svr-sec">
     <div class="svr-kpis">
-      <div class="svr-kpi"><span class="svr-kpi-l">Spend</span><span class="svr-kpi-v dash-skeleton" data-draw="k-spend"></span><span class="svr-kpi-n">1 Apr 2025 – 29 Nov 2026</span></div>
+      <div class="svr-kpi"><span class="svr-kpi-l">Spend</span><span class="svr-kpi-v dash-skeleton" data-draw="k-spend"></span><span class="svr-kpi-n" data-draw="t-range">—</span></div>
       <div class="svr-kpi"><span class="svr-kpi-l">Revenue</span><span class="svr-kpi-v dash-skeleton" data-draw="k-rev"></span><span class="svr-kpi-n">Same days</span></div>
       <div class="svr-kpi"><span class="svr-kpi-l">ROAS</span><span class="svr-kpi-v dash-skeleton" data-draw="k-roas"></span><span class="svr-kpi-n">Revenue ÷ spend</span></div>
       <div class="svr-kpi"><span class="svr-kpi-l">Incremental ROAS</span><span class="svr-kpi-v dash-skeleton" data-draw="k-iroas"></span><span class="svr-kpi-n">Extra revenue per extra ₹1, week on week</span></div>
@@ -214,7 +260,7 @@
 
   <section id="roas-trend" class="svr-sec">
     <h3>Weekly ROAS</h3>
-    <p class="svr-sub">Revenue ÷ spend for each full week. The dashed line is the ROAS for the whole period.</p>
+    <p class="svr-sub">Revenue ÷ spend for each full week. The dashed line is the ROAS for the selected dates.</p>
     <div class="svr-chart dash-skeleton" id="roas-chart" data-draw="roas" data-source="weekly stats"></div>
   </section>
 
@@ -245,7 +291,7 @@
 
   <section id="by-channel" class="svr-sec">
     <h3>Spend and revenue by channel</h3>
-    <p class="svr-sub">Totals for 1 Apr 2025 to 29 Nov 2026, largest revenue first.</p>
+    <p class="svr-sub">Totals for the selected dates, largest revenue first.</p>
     <div class="svr-legend"><span><i class="svr-sw" data-c="1"></i>Revenue</span><span><i class="svr-sw" data-c="0"></i>Spend</span></div>
     <div class="svr-chart dash-skeleton" id="totals-chart" data-draw="tot" data-source="stats"></div>
   </section>
@@ -259,7 +305,7 @@
 
   <section id="roas-by-channel" class="svr-sec">
     <h3>ROAS by channel</h3>
-    <p class="svr-sub">Revenue ÷ spend over the whole period. The dashed line is all channels together.</p>
+    <p class="svr-sub">Revenue ÷ spend over the selected dates. The dashed line is all channels together.</p>
     <div class="svr-chart dash-skeleton" id="roas-bars" data-draw="roasbars" data-source="stats"></div>
   </section>
 
@@ -313,7 +359,7 @@
 
   <section id="iroas-quarters" class="svr-sec">
     <h3>Incremental ROAS by quarter</h3>
-    <p class="svr-sub">Each cell uses the week-on-week changes inside that quarter, about 12 of them, so single cells are noisy. Read the run of a row rather than any one cell. Blank cells had too few weeks or no change in spend. Q4 2026 runs to 29 Nov only.</p>
+    <p class="svr-sub">Each cell uses the week-on-week changes inside that quarter, about 12 of them, so single cells are noisy. Read the run of a row rather than any one cell. Blank cells had too few weeks or no change in spend. A quarter cut short by the date range shows fewer weeks.</p>
     <div class="svr-legend"><span><i class="svr-sw" data-c="5"></i>Below 1×</span><span><i class="svr-sw" data-c="1"></i>Above 1×</span><span>Deeper shade is further from 1×</span></div>
     <div class="svr-chart dash-skeleton" id="iroas-quarter-chart" data-draw="iqhm" data-source="iroas_q iroas_ch"></div>
   </section>
@@ -361,6 +407,7 @@
   <details class="svr-notes" id="notes">
     <summary>How these numbers are worked out, and what to keep in mind</summary>
     <ul>
+      <li>The date filter narrows the days every figure and chart uses. Weeks and months cut short by the range are handled as elsewhere: weekly figures use full Monday-to-Sunday weeks only, so a range shorter than about two months leaves little to measure week-on-week change from.</li>
       <li>Source: the Spends and Revenue tabs of the Atomic AI spends/revenue workbook, one row per day and channel, 1 Apr 2025 to 29 Nov 2026. 30 Nov is left out because most channels had not reported it yet.</li>
       <li>Only the 12 channels with both spend and revenue are included. Tira, Pharmeasy, B2B, FirstCry and Big Basket have revenue but no spend, so they cannot be correlated and are left out of "All channels".</li>
       <li>Purplle, Cred and Smytten are kept by hand and are blank from 23 Nov 2026. Those days are skipped for those channels and count as zero in "All channels".</li>
@@ -848,7 +895,7 @@
     if (all && all.roas != null) {
       const Y = f.y(all.roas);
       f.g.append('line').attr('class', 'svr-ref').attr('x1', 0).attr('x2', f.iw).attr('y1', Y).attr('y2', Y);
-      f.g.append('text').attr('class', 'svr-lbl').attr('x', f.iw).attr('y', Y - 6).attr('text-anchor', 'end').text('Whole period ' + S.x2(all.roas));
+      f.g.append('text').attr('class', 'svr-lbl').attr('x', f.iw).attr('y', Y - 6).attr('text-anchor', 'end').text('Selected dates ' + S.x2(all.roas));
     }
     const s = { k: 'roas', name: 'ROAS', c: S.col(4) };
     f.g.append('path').attr('fill', 'none').attr('stroke-width', 2).attr('stroke-linejoin', 'round').style('stroke', s.c)
@@ -1036,7 +1083,7 @@
     const rows = dash.data('stats').data.filter((r) => r.channel !== 'All channels' && r.roas != null).sort((a, b) => b.roas - a.roas);
     el.replaceChildren();
     const W = el.clientWidth || 600, rh = 26, ih = rows.length * rh, H = ih + 30;
-    const svg = d3.select(el).append('svg').attr('class', 'svr-svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'ROAS for each channel over the whole period');
+    const svg = d3.select(el).append('svg').attr('class', 'svr-svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'ROAS for each channel over the selected dates');
     const m = { t: 4, r: 56, b: 26, l: S.labelWidth(svg, rows.map((r) => r.channel)) + 14 };
     const iw = Math.max(60, W - m.l - m.r);
     const x = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.roas)]).nice().range([0, iw]);
@@ -1254,6 +1301,7 @@
     const st = S.status('iroas_ch'); if (st !== 'ok') return S.placeholder(el, st);
     el.classList.remove('dash-skeleton');
     const rows = dash.data('iroas_ch').data.filter((r) => r.iroas != null);
+    if (!rows.length) { el.replaceChildren(S.msg('Too few full weeks in the selected dates to work out incremental ROAS.')); return; }
     el.replaceChildren();
     const W = el.clientWidth || 600, rh = 30, ih = rows.length * rh, H = ih + 30;
     const svg = d3.select(el).append('svg').attr('class', 'svr-svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Incremental ROAS for each channel with its approximate 95% range, beside average ROAS');
@@ -1313,6 +1361,7 @@
     const data = dash.data('iroas_q').data;
     const order = dash.data('iroas_ch').data.filter((r) => r.iroas != null).map((r) => r.channel);
     const quarters = [...new Set(data.map((r) => r.quarter))].sort();
+    if (!order.length || !quarters.length) { el.replaceChildren(S.msg('Too few full weeks in the selected dates to work out incremental ROAS by quarter.')); return; }
     const qLabel = (q) => q.slice(5) + " '" + q.slice(2, 4);
     el.replaceChildren();
     const W = el.clientWidth || 600, rh = 26, ih = order.length * rh, H = ih + 30;
@@ -1399,6 +1448,20 @@
         })
         .on('pointerleave', () => { hi.style('display', 'none'); tip.hidden = true; });
     }
+  });
+
+  // Date range readouts
+  dash.draw('t-days', (el) => {
+    const s = dash.data('series');
+    if (s.status !== 'ok') { el.textContent = ''; return; }
+    const n = s.data.filter((r) => r.channel === 'All channels').length;
+    el.textContent = ' (' + n + (n === 1 ? ' day)' : ' days)');
+  });
+  dash.draw('range-note', (el) => {
+    const s = dash.data('series');
+    const n = s.status === 'ok' ? s.data.filter((r) => r.channel === 'All channels').length : 0;
+    el.hidden = !(s.status === 'ok' && n < 56);
+    el.textContent = n < 56 ? 'Fewer than 8 weeks selected, so week-on-week figures (incremental ROAS and weekly-change correlation) rest on very few points or cannot be worked out.' : '';
   });
 
   // Table rows
@@ -8724,7 +8787,48 @@ date,channel,spend,revenue
 2026-11-29,Smytten,,
 </script>
 <script>
-  dash.load('daily_by_channel', d3.csvParse(document.getElementById('daily-by-channel').textContent.trim()));
+  (() => {
+    const rows = d3.csvParse(document.getElementById('daily-by-channel').textContent.trim());
+    const dates = rows.map((r) => r.date);
+    const MIN = d3.min(dates), MAX = d3.max(dates);
+    const pre = document.getElementById('f-preset'), from = document.getElementById('f-from'), to = document.getElementById('f-to');
+    for (const el of [from, to]) { el.min = MIN; el.max = MAX; }
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const day = (s) => new Date(s + 'T00:00:00Z');
+    const addDays = (s, n) => { const d = day(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+    const monthsBack = (s, n) => { const d = day(s); d.setUTCMonth(d.getUTCMonth() - n); d.setUTCDate(d.getUTCDate() + 1); return iso(d); };
+    const fyStartYear = (s) => (+s.slice(5, 7) >= 4 ? +s.slice(0, 4) : +s.slice(0, 4) - 1);
+    const clamp = (s) => (s < MIN ? MIN : s > MAX ? MAX : s);
+    const presets = () => {
+      const fy = fyStartYear(MAX);
+      return {
+        all: [MIN, MAX],
+        d30: [addDays(MAX, -29), MAX],
+        d90: [addDays(MAX, -89), MAX],
+        m6: [monthsBack(MAX, 6), MAX],
+        fyprev: [(fy - 1) + '-04-01', fy + '-03-31'],
+        fycur: [fy + '-04-01', MAX],
+      };
+    };
+    const P = presets();
+    for (const k of Object.keys(P)) P[k] = P[k].map(clamp);
+    const apply = (f, t) => {
+      f = clamp(f || MIN); t = clamp(t || MAX);
+      if (f > t) [f, t] = [t, f];
+      from.value = f; to.value = t;
+      const match = Object.keys(P).find((k) => P[k][0] === f && P[k][1] === t);
+      pre.value = match || 'custom';
+      dash.setRange(f === MIN && t === MAX ? null : f, f === MIN && t === MAX ? null : t);
+      try { history.replaceState(null, '', match === 'all' ? location.pathname + location.search : '#' + f + '..' + t); } catch (e) { /* address bar not writable */ }
+    };
+    pre.addEventListener('change', () => { if (P[pre.value]) apply(...P[pre.value]); });
+    from.addEventListener('change', () => { if (from.value) apply(from.value, to.value); });
+    to.addEventListener('change', () => { if (to.value) apply(from.value, to.value); });
+    const h = /^#(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
+    if (h) dash.setRange(clamp(h[1]) <= clamp(h[2]) ? clamp(h[1]) : clamp(h[2]), clamp(h[1]) <= clamp(h[2]) ? clamp(h[2]) : clamp(h[1]));
+    dash.load('daily_by_channel', rows);
+    if (h) apply(h[1], h[2]); else { from.value = MIN; to.value = MAX; pre.value = 'all'; }
+  })();
 </script>
 </body>
 </html>
