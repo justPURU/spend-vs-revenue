@@ -258,19 +258,21 @@
   }
   .svr-view { display: grid; gap: var(--cds-gap-xl); min-width: 0; }
   .svr-pane { display: grid; gap: var(--cds-gap-xl); min-width: 0; }
+  .svr > *, .svr-view > *, .svr-pane > * { min-width: 0; }
   .svr-intro { font-size: var(--cds-font-size-body); color: var(--color-fg); max-width: 80ch; }
 
   /* Tabs */
-  .svr-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border-line); overflow-x: auto; scrollbar-width: thin; margin-bottom: calc(var(--cds-gap-sm) - var(--cds-gap-xl)); }
+  .svr-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border-line); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; margin-bottom: calc(var(--cds-gap-sm) - var(--cds-gap-xl)); }
   .svr-tabs.svr-tabs-wrap { flex-wrap: wrap; }
   .svr-tabs button { appearance: none; font: inherit; font-weight: 500; color: var(--color-fg-muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 12px; cursor: pointer; white-space: nowrap; margin-bottom: -1px; }
   .svr-tabs button:hover { color: var(--color-fg); }
   .svr-tabs button[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--c1); }
-  .svr-chtabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; margin-bottom: calc(var(--cds-gap-md) - var(--cds-gap-xl)); }
+  .svr-chtabs { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 4px; margin-bottom: calc(var(--cds-gap-md) - var(--cds-gap-xl)); }
   .svr-chtabs button { appearance: none; font: inherit; color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 999px; padding: 6px 14px; cursor: pointer; white-space: nowrap; display: inline-flex; gap: 8px; align-items: baseline; }
   .svr-chtabs button small { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
   .svr-chtabs button[aria-selected="true"] { background: var(--c1); border-color: var(--c1); color: #fff; }
   .svr-chtabs button[aria-selected="true"] small { color: rgba(255, 255, 255, .8); }
+  @media (max-width: 640px) { .svr-chtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; } }
   .svr-seg { display: inline-flex; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); overflow: hidden; justify-self: start; }
   .svr-seg button { appearance: none; font: inherit; font-size: var(--cds-font-size-caption); background: var(--color-panel); color: var(--color-fg-muted); border: 0; padding: 6px 12px; cursor: pointer; }
   .svr-seg button + button { border-left: 1px solid var(--color-border-line); }
