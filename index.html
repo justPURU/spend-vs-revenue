@@ -121,11 +121,29 @@
     };
     const setRange = (from, to) => { range = from && to ? [from, to] : null; if (base) recompute(); };
     const getRange = () => range;
-    return { data, calc, draw, colors, load, setRange, getRange, onData: () => {}, setLink: () => {}, params: () => ({}) };
+    return { data, calc, draw, colors, load, setRange, getRange, redraw: runAll, onData: () => {}, setLink: () => {}, params: () => ({}) };
   })();
 </script>
 </head>
 <body>
+<div class="app" id="app">
+<nav class="nav" id="nav" aria-label="Sections">
+  <div class="nav-brand">
+    <span class="nav-logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 19V11M10 19V5M16 19v-6M22 19H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+    <span><b>Spend vs Revenue</b><small>Conscious Chemist</small></span>
+  </div>
+  <ul class="nav-list">
+    <li><a href="#v=overview" data-go="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Overview</a></li>
+    <li><a href="#v=compare" data-go="compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Compare channels</a></li>
+    <li><a href="#v=channel" data-go="channel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>Channel deep dive</a></li>
+    <li><a href="#v=iroas" data-go="iroas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>Incremental ROAS</a></li>
+    <li><a href="#v=corr" data-go="corr"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17" r="1.6"/><circle cx="10" cy="13" r="1.6"/><circle cx="14" cy="12" r="1.6"/><circle cx="18" cy="7" r="1.6"/><path d="M3 21h18M3 21V3"/></svg>Correlation</a></li>
+    <li><a href="#v=data" data-go="data"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14h18M9 9v11"/></svg>Data tables</a></li>
+    <li><a href="#v=notes" data-go="notes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>Notes and method</a></li>
+  </ul>
+  <p class="nav-foot">Daily spend and revenue, 12 channels, <span data-draw="t-span">—</span>. Source: Atomic AI spends and revenue workbook.</p>
+</nav>
+<div class="scrim" id="scrim" hidden></div>
 <main class="site">
 <style>
   .svr { display: grid; gap: var(--cds-gap-xl); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
@@ -195,17 +213,103 @@
   .svr-date:focus-visible { outline: 2px solid var(--c1); outline-offset: 2px; }
   .svr-datebar-sum { margin: 0 0 6px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
   .svr-warn { margin: 8px 0 0; font-size: var(--cds-font-size-caption); color: var(--color-warn); }
+  /* App shell: sidebar + content */
+  :root { --nav-w: 244px; }
+  .app { display: grid; grid-template-columns: var(--nav-w) minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
+  .app.nav-off { grid-template-columns: 0 minmax(0, 1fr); }
+  .nav { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden auto; background: var(--color-panel); border-right: 1px solid var(--color-border-line);
+    display: flex; flex-direction: column; gap: var(--cds-gap-lg); padding: 20px 12px calc(16px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); min-width: 0; }
+  .app.nav-off .nav { visibility: hidden; padding: 0; border: 0; }
+  .nav-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
+  .nav-brand b { display: block; font-family: var(--font-anthropic-serif); font-weight: 400; font-size: 18px; line-height: 1.2; white-space: nowrap; }
+  .nav-brand small { display: block; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .nav-logo { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--c1); color: #fff; flex: none; }
+  .nav-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .nav-list a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--cds-radius); color: var(--color-fg); text-decoration: none; white-space: nowrap; font-weight: 500; }
+  .nav-list a svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--color-fg-muted); }
+  .nav-list a:hover { background: color-mix(in srgb, var(--color-fg) 6%, transparent); }
+  .nav-list a[aria-current="page"] { background: var(--color-bg); box-shadow: inset 3px 0 0 var(--c1); }
+  .nav-list a[aria-current="page"] svg { color: var(--c1); }
+  .nav-list a:focus-visible, .svr-navbtn:focus-visible, .svr-tabs button:focus-visible, .svr-chtabs button:focus-visible, .svr-btn:focus-visible, .svr-seg button:focus-visible, .svr-table th button:focus-visible { outline: 2px solid var(--c1); outline-offset: 2px; }
+  .nav-foot { margin: auto 8px 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.45; }
+  .scrim { display: none; }
+  @media (max-width: 899px) {
+    .app, .app.nav-off { grid-template-columns: minmax(0, 1fr); }
+    .nav { position: fixed; inset: 0 auto 0 0; width: min(280px, 85vw); z-index: 50; transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility 0s .2s; box-shadow: var(--cds-shadow-popover); }
+    .app.nav-open .nav { transform: none; visibility: visible; transition: transform .2s ease; }
+    .scrim { display: block; position: fixed; inset: 0; z-index: 45; background: rgba(0, 0, 0, .35); }
+  }
+  @media (prefers-reduced-motion: reduce) { .nav { transition: none !important; } }
+
+  .site { max-width: 1180px; width: 100%; padding-top: 0; }
+  .svr { gap: var(--cds-gap-lg); }
+  .svr-top { position: sticky; top: 0; z-index: 30; background: var(--color-bg); border-bottom: 1px solid var(--color-border-line);
+    display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--cds-gap-md) var(--cds-gap-lg); padding: calc(12px + env(safe-area-inset-top, 0px)) 0 12px; }
+  .svr-navbtn { appearance: none; border: 1px solid var(--color-border-line); background: var(--color-panel); color: var(--color-fg); border-radius: var(--cds-radius); width: 38px; height: 38px; display: grid; place-items: center; cursor: pointer; flex: none; }
+  .svr-vtitle { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: 26px; margin: 0 auto 4px 0; line-height: 1.15; min-width: 0; }
+  .svr-top .svr-datebar-in { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--cds-gap-md); }
+  .svr-top .svr-warn { flex-basis: 100%; margin: 0; }
+  @media (max-width: 640px) {
+    .svr-vtitle { font-size: 22px; align-self: center; margin-bottom: 0; }
+    .svr-top .svr-datebar-in { flex-basis: 100%; }
+    .svr-top { position: static; }
+    .svr-top .svr-field { flex: 1 1 130px; }
+    .svr-top .svr-field:first-child { flex-basis: 100%; }
+    .svr-top .svr-field .dash-select, .svr-top .svr-date { width: 100%; }
+    .svr-datebar-sum { flex-basis: 100%; }
+  }
+  .svr-view { display: grid; gap: var(--cds-gap-xl); min-width: 0; }
+  .svr-pane { display: grid; gap: var(--cds-gap-xl); min-width: 0; }
+  .svr > *, .svr-view > *, .svr-pane > *, .svr-sec > * { min-width: 0; }
+  .svr-intro { font-size: var(--cds-font-size-body); color: var(--color-fg); max-width: 80ch; }
+
+  /* Tabs */
+  .svr-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border-line); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; margin-bottom: calc(var(--cds-gap-sm) - var(--cds-gap-xl)); }
+  .svr-tabs.svr-tabs-wrap { flex-wrap: wrap; }
+  .svr-tabs button { appearance: none; font: inherit; font-weight: 500; color: var(--color-fg-muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 12px; cursor: pointer; white-space: nowrap; margin-bottom: -1px; }
+  .svr-tabs button:hover { color: var(--color-fg); }
+  .svr-tabs button[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--c1); }
+  .svr-chtabs { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 4px; margin-bottom: calc(var(--cds-gap-md) - var(--cds-gap-xl)); }
+  .svr-chtabs button { appearance: none; font: inherit; color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 999px; padding: 6px 14px; cursor: pointer; white-space: nowrap; display: inline-flex; gap: 8px; align-items: baseline; }
+  .svr-chtabs button small { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+  .svr-chtabs button[aria-selected="true"] { background: var(--c1); border-color: var(--c1); color: #fff; }
+  .svr-chtabs button[aria-selected="true"] small { color: rgba(255, 255, 255, .8); }
+  @media (max-width: 640px) { .svr-chtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; } }
+  .svr-seg { display: inline-flex; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); overflow: hidden; justify-self: start; }
+  .svr-seg button { appearance: none; font: inherit; font-size: var(--cds-font-size-caption); background: var(--color-panel); color: var(--color-fg-muted); border: 0; padding: 6px 12px; cursor: pointer; }
+  .svr-seg button + button { border-left: 1px solid var(--color-border-line); }
+  .svr-seg button[aria-checked="true"] { background: var(--color-bg); color: var(--color-fg); font-weight: 600; }
+
+  /* Data tables */
+  .svr-tbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cds-gap-sm); margin-bottom: var(--cds-gap-sm); }
+  .svr-tcount { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+  .svr-btn { appearance: none; font: inherit; font-size: var(--cds-font-size-caption); font-weight: 500; color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 6px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .svr-btn:hover { border-color: var(--color-fg-muted); }
+  .svr-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .svr-tablewrap.svr-scroll { max-height: 560px; overflow: auto; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); }
+  .svr-scroll .svr-table thead th { position: sticky; top: 0; background: var(--color-bg); z-index: 1; }
+  .svr-scroll .svr-table td:first-child, .svr-scroll .svr-table th:first-child { position: sticky; left: 0; background: var(--color-bg); z-index: 1; }
+  .svr-scroll .svr-table thead th:first-child { z-index: 2; }
+  .svr-scroll .svr-table tbody tr:hover td { background: var(--color-panel); }
+  .svr-table th button { appearance: none; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; display: inline-flex; gap: 4px; align-items: center; }
+  .svr-table th button::after { content: ''; width: 0; height: 0; border: 4px solid transparent; opacity: .35; }
+  .svr-table th[aria-sort="ascending"] button::after { border-bottom-color: currentColor; border-top-width: 0; opacity: 1; }
+  .svr-table th[aria-sort="descending"] button::after { border-top-color: currentColor; border-bottom-width: 0; opacity: 1; }
+  .svr-table td.svr-neg { color: var(--color-bad); }
+  .svr-table td.svr-pos { color: var(--color-ok); }
+  .svr-table tr.svr-total td { font-weight: 600; }
+  .svr-table.svr-static tbody tr { cursor: default; }
+  .svr-more { justify-self: start; margin-top: var(--cds-gap-sm); }
   .svr-notes summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); }
   .svr-notes ul { margin: var(--cds-gap-sm) 0 0; padding-left: 1.2em; line-height: 1.55; max-width: 75ch; }
 </style>
 
 <div class="svr">
-  <header id="top">
-    <h1 class="svr-title">Spend vs Revenue</h1>
-    <p class="svr-lede">Across the 12 channels that report both spend and revenue, daily revenue and daily spend correlate at r&nbsp;=&nbsp;<b data-draw="t-r">—</b>, and week-on-week changes in the two correlate at r&nbsp;=&nbsp;<b data-draw="t-rc">—</b>. Every ₹1 of spend came with ₹<b data-draw="t-roas">—</b> of revenue on average, but an extra ₹1 in a week came with only ₹<b data-draw="t-iroas">—</b> more, over <span data-draw="t-range">—</span>.</p>
-  </header>
-
-  <div class="svr-datebar" id="dates" role="group" aria-label="Date range">
+  <div class="svr-top" id="dates" role="group" aria-label="View and date range">
+    <button type="button" class="svr-navbtn" id="nav-toggle" aria-controls="nav" aria-expanded="true" aria-label="Show or hide the sidebar">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <h1 class="svr-vtitle" id="view-title">Overview</h1>
     <div class="svr-datebar-in">
       <div class="svr-field">
         <label for="f-preset">Dates</label>
@@ -232,180 +336,280 @@
     <p class="svr-warn" data-draw="range-note" hidden></p>
   </div>
 
-  <h2 class="svr-part" id="one-channel">One channel at a time</h2>
+  <!-- ============ OVERVIEW ============ -->
+  <section class="svr-view" data-view="overview" aria-labelledby="view-title">
+    <p class="svr-lede">Across the 12 channels that report both spend and revenue, daily revenue and daily spend correlate at r&nbsp;=&nbsp;<b data-draw="t-r">—</b>, and week-on-week changes in the two correlate at r&nbsp;=&nbsp;<b data-draw="t-rc">—</b>. Every ₹1 of spend came with ₹<b data-draw="t-roas">—</b> of revenue on average, but an extra ₹1 in a week came with only ₹<b data-draw="t-iroas">—</b> more, over <span data-draw="t-range">—</span>.</p>
 
-  <div class="svr-controls">
-    <label for="svr-ch">Channel</label>
-    <select id="svr-ch" class="dash-select" data-draw="channel" data-source="stats" aria-label="Channel"></select>
-  </div>
-
-  <section id="summary" class="svr-sec">
     <div class="svr-kpis">
-      <div class="svr-kpi"><span class="svr-kpi-l">Spend</span><span class="svr-kpi-v dash-skeleton" data-draw="k-spend"></span><span class="svr-kpi-n" data-draw="t-range">—</span></div>
-      <div class="svr-kpi"><span class="svr-kpi-l">Revenue</span><span class="svr-kpi-v dash-skeleton" data-draw="k-rev"></span><span class="svr-kpi-n">Same days</span></div>
-      <div class="svr-kpi"><span class="svr-kpi-l">ROAS</span><span class="svr-kpi-v dash-skeleton" data-draw="k-roas"></span><span class="svr-kpi-n">Revenue ÷ spend</span></div>
-      <div class="svr-kpi"><span class="svr-kpi-l">Incremental ROAS</span><span class="svr-kpi-v dash-skeleton" data-draw="k-iroas"></span><span class="svr-kpi-n">Extra revenue per extra ₹1, week on week</span></div>
-      <div class="svr-kpi"><span class="svr-kpi-l">Correlation, daily</span><span class="svr-kpi-v dash-skeleton" data-draw="k-r"></span><span class="svr-kpi-n">Pearson r of daily figures</span></div>
-      <div class="svr-kpi"><span class="svr-kpi-l">Correlation, weekly change</span><span class="svr-kpi-v dash-skeleton" data-draw="k-rc"></span><span class="svr-kpi-n">r of week-on-week changes</span></div>
+      <div class="svr-kpi"><span class="svr-kpi-l">Spend</span><span class="svr-kpi-v dash-skeleton" data-draw="k-spend" data-ch="All channels"></span><span class="svr-kpi-n">All 12 channels</span></div>
+      <div class="svr-kpi"><span class="svr-kpi-l">Revenue</span><span class="svr-kpi-v dash-skeleton" data-draw="k-rev" data-ch="All channels"></span><span class="svr-kpi-n">Same days</span></div>
+      <div class="svr-kpi"><span class="svr-kpi-l">ROAS</span><span class="svr-kpi-v dash-skeleton" data-draw="k-roas" data-ch="All channels"></span><span class="svr-kpi-n">Revenue ÷ spend</span></div>
+      <div class="svr-kpi"><span class="svr-kpi-l">Incremental ROAS</span><span class="svr-kpi-v dash-skeleton" data-draw="k-iroas" data-ch="All channels"></span><span class="svr-kpi-n">Extra revenue per extra ₹1</span></div>
+      <div class="svr-kpi"><span class="svr-kpi-l">Correlation, daily</span><span class="svr-kpi-v dash-skeleton" data-draw="k-r" data-ch="All channels"></span><span class="svr-kpi-n">Pearson r</span></div>
+      <div class="svr-kpi"><span class="svr-kpi-l">Correlation, weekly change</span><span class="svr-kpi-v dash-skeleton" data-draw="k-rc" data-ch="All channels"></span><span class="svr-kpi-n">r of week-on-week changes</span></div>
     </div>
-    <p class="svr-read" data-draw="read" data-source="stats lags"></p>
-  </section>
 
-  <section id="timeline" class="svr-sec">
-    <h3>Weekly spend and revenue</h3>
-    <p class="svr-sub">Monday-to-Sunday totals, full weeks only. Both lines share one rupee axis.</p>
-    <div class="svr-legend"><span><i class="svr-sw svr-sw-line" data-c="1"></i>Revenue</span><span><i class="svr-sw svr-sw-line" data-c="0"></i>Spend</span></div>
-    <div class="svr-chart svr-tall dash-skeleton" id="ts-chart" data-draw="ts" data-source="weekly"></div>
-  </section>
-
-  <section id="roas-trend" class="svr-sec">
-    <h3>Weekly ROAS</h3>
-    <p class="svr-sub">Revenue ÷ spend for each full week. The dashed line is the ROAS for the selected dates.</p>
-    <div class="svr-chart dash-skeleton" id="roas-chart" data-draw="roas" data-source="weekly stats"></div>
-  </section>
-
-  <div class="svr-two">
-    <section id="scatter" class="svr-sec">
-      <h3>Each day: spend against revenue</h3>
-      <p class="svr-sub">One dot per day, with the least-squares line through them.</p>
-      <div class="svr-chart svr-tall dash-skeleton" id="scatter-chart" data-draw="scatter" data-source="series stats"></div>
-      <p class="svr-axis-cap">Across: daily spend. Up: daily revenue.</p>
+    <section id="ov-timeline" class="svr-sec">
+      <h3>Weekly spend and revenue, all channels</h3>
+      <p class="svr-sub">Monday-to-Sunday totals, full weeks only. Both lines share one rupee axis.</p>
+      <div class="svr-legend"><span><i class="svr-sw svr-sw-line" data-c="1"></i>Revenue</span><span><i class="svr-sw svr-sw-line" data-c="0"></i>Spend</span></div>
+      <div class="svr-chart svr-tall dash-skeleton" data-draw="ts" data-ch="All channels" data-source="weekly"></div>
     </section>
-    <section id="lag" class="svr-sec">
-      <h3>Does revenue follow spend a few days later?</h3>
-      <p class="svr-sub">Correlation between spend on one day and revenue 0 to 14 days later. The darkest bar is the strongest link.</p>
-      <div class="svr-chart svr-tall dash-skeleton" id="lag-chart" data-draw="lag" data-source="lags"></div>
-      <p class="svr-axis-cap">Across: days between spend and revenue. Up: correlation (r).</p>
-    </section>
-  </div>
 
-  <section id="changes" class="svr-sec">
-    <h3>Week-on-week change in spend against change in revenue</h3>
-    <p class="svr-sub">One dot per week: how much spend and revenue moved from the week before. The slope of the dashed line is the incremental ROAS. Dots in the top-right are weeks when more spend came with more revenue.</p>
-    <div class="svr-chart svr-tall dash-skeleton" id="changes-chart" data-draw="dchg" data-source="changes stats"></div>
-    <p class="svr-axis-cap">Across: change in weekly spend. Up: change in weekly revenue.</p>
+    <section id="ov-verdict" class="svr-sec">
+      <h3>Does extra spend pay back?</h3>
+      <p class="svr-read" data-draw="iverdict" data-source="iroas_ch"></p>
+    </section>
+
+    <section id="ov-score" class="svr-sec">
+      <h3>Channel scorecard</h3>
+      <p class="svr-sub">Every channel's share of spend and revenue, average and incremental ROAS, and whether extra spend paid back. Click a column to sort, or a row to open that channel.</p>
+      <div data-draw="o-score" data-source="scorecard"></div>
+    </section>
   </section>
 
-  <h2 class="svr-part" id="compare">Comparing channels</h2>
-  <p class="svr-sub">Click any channel in these charts to load it in the section above.</p>
-
-  <section id="by-channel" class="svr-sec">
+  <!-- ============ COMPARE ============ -->
+  <section class="svr-view" data-view="compare" aria-labelledby="view-title" hidden>
+    <p class="svr-sub">All channels side by side. Click a channel in any chart to open its deep dive.</p>
+    <div class="svr-tabs" role="tablist" aria-label="Compare channels" data-tabs="compare">
+      <button type="button" role="tab" data-pane="totals">Totals and ROAS</button>
+      <button type="button" role="tab" data-pane="monthly">Month by month</button>
+      <button type="button" role="tab" data-pane="incremental">Incremental vs average</button>
+    </div>
+    <div class="svr-pane" data-tabs-pane="compare" data-name="totals">
+      <section id="by-channel" class="svr-sec">
     <h3>Spend and revenue by channel</h3>
     <p class="svr-sub">Totals for the selected dates, largest revenue first.</p>
     <div class="svr-legend"><span><i class="svr-sw" data-c="1"></i>Revenue</span><span><i class="svr-sw" data-c="0"></i>Spend</span></div>
     <div class="svr-chart dash-skeleton" id="totals-chart" data-draw="tot" data-source="stats"></div>
   </section>
-
-  <section id="by-channel-monthly" class="svr-sec">
+      <section id="roas-by-channel" class="svr-sec">
+    <h3>ROAS by channel</h3>
+    <p class="svr-sub">Revenue ÷ spend over the selected dates. The dashed line is all channels together.</p>
+    <div class="svr-chart dash-skeleton" id="roas-bars" data-draw="roasbars" data-source="stats"></div>
+  </section>
+    </div>
+    <div class="svr-pane" data-tabs-pane="compare" data-name="monthly" hidden>
+      <section id="by-channel-monthly" class="svr-sec">
     <h3>Monthly spend and revenue, channel by channel</h3>
     <p class="svr-sub">Each panel has its own rupee scale, so compare shapes, not heights, across panels.</p>
     <div class="svr-legend"><span><i class="svr-sw svr-sw-line" data-c="1"></i>Revenue</span><span><i class="svr-sw svr-sw-line" data-c="0"></i>Spend</span></div>
     <div class="svr-multi dash-skeleton" id="monthly-panels" data-draw="mmulti" data-source="monthly"></div>
   </section>
-
-  <section id="roas-by-channel" class="svr-sec">
-    <h3>ROAS by channel</h3>
-    <p class="svr-sub">Revenue ÷ spend over the selected dates. The dashed line is all channels together.</p>
-    <div class="svr-chart dash-skeleton" id="roas-bars" data-draw="roasbars" data-source="stats"></div>
-  </section>
-
-  <section id="roas-heat" class="svr-sec">
+      <section id="roas-heat" class="svr-sec">
     <h3>ROAS by channel and month</h3>
     <p class="svr-sub">Darker is a higher ROAS, on a log scale so that 2× to 4× looks as big a step as 10× to 20×. Empty cells are months with no spend.</p>
     <div class="svr-legend" data-draw="heatkey"></div>
     <div class="svr-chart dash-skeleton" id="heat-chart" data-draw="heat" data-source="monthly"></div>
   </section>
-
-  <section id="incremental" class="svr-sec">
+      <section id="pivot" class="svr-sec">
+        <h3>Month by month, as a table</h3>
+        <p class="svr-sub">One row per channel, one column per month in the selected dates.</p>
+        <div class="svr-seg" role="radiogroup" aria-label="Figure shown in the table" data-draw="c-pivot-pick"></div>
+        <div data-draw="c-pivot" data-source="monthly stats"></div>
+      </section>
+    </div>
+    <div class="svr-pane" data-tabs-pane="compare" data-name="incremental" hidden>
+      <section id="incremental" class="svr-sec">
     <h3>Incremental revenue against incremental spend</h3>
     <p class="svr-sub">Average ROAS is all revenue ÷ all spend. Incremental ROAS is the extra weekly revenue that came with each extra ₹1 of weekly spend. Where incremental is well below average, much of the channel's revenue would likely arrive without the spend, and the next rupee earns less than the average suggests. Log scale; the dashed line is 1×, where an extra rupee of spend brings back one rupee of revenue.</p>
     <div class="svr-legend"><span><i class="svr-sw" data-c="4"></i>Average ROAS</span><span><i class="svr-sw" data-c="5"></i>Incremental ROAS</span></div>
     <div class="svr-chart dash-skeleton" id="incr-chart" data-draw="incr" data-source="stats"></div>
   </section>
-
-  <h2 class="svr-part" id="iroas-channels">Incremental ROAS, channel by channel</h2>
-  <p class="svr-sub">Incremental ROAS (iROAS) is the extra weekly revenue that came with each extra ₹1 of weekly spend, measured from week-on-week changes. Above 1×, an extra rupee of spend brought back more than a rupee of revenue. Revenue here is net sales, not margin, so the bar for paying back on profit sits higher than 1×.</p>
-
-  <section id="iroas-verdict" class="svr-sec">
-    <p class="svr-read" data-draw="iverdict" data-source="iroas_ch"></p>
+    </div>
   </section>
 
-  <section id="iroas-range" class="svr-sec">
+  <!-- ============ CHANNEL DEEP DIVE ============ -->
+  <section class="svr-view" data-view="channel" aria-labelledby="view-title" hidden>
+    <div class="svr-chtabs" role="tablist" aria-label="Channel" data-draw="chtabs" data-source="stats"></div>
+    <div class="svr-tabs svr-tabs-sub" role="tablist" aria-label="Channel analysis" data-tabs="channel">
+      <button type="button" role="tab" data-pane="summary">Summary</button>
+      <button type="button" role="tab" data-pane="response">Response to spend</button>
+      <button type="button" role="tab" data-pane="iroas">Incremental ROAS</button>
+      <button type="button" role="tab" data-pane="tables">Tables</button>
+    </div>
+
+    <div class="svr-pane" data-tabs-pane="channel" data-name="summary">
+      <section id="summary" class="svr-sec">
+        <div class="svr-kpis">
+          <div class="svr-kpi"><span class="svr-kpi-l">Spend</span><span class="svr-kpi-v dash-skeleton" data-draw="k-spend"></span><span class="svr-kpi-n" data-draw="t-range">—</span></div>
+          <div class="svr-kpi"><span class="svr-kpi-l">Revenue</span><span class="svr-kpi-v dash-skeleton" data-draw="k-rev"></span><span class="svr-kpi-n">Same days</span></div>
+          <div class="svr-kpi"><span class="svr-kpi-l">ROAS</span><span class="svr-kpi-v dash-skeleton" data-draw="k-roas"></span><span class="svr-kpi-n">Revenue ÷ spend</span></div>
+          <div class="svr-kpi"><span class="svr-kpi-l">Incremental ROAS</span><span class="svr-kpi-v dash-skeleton" data-draw="k-iroas"></span><span class="svr-kpi-n">Extra revenue per extra ₹1, week on week</span></div>
+          <div class="svr-kpi"><span class="svr-kpi-l">Correlation, daily</span><span class="svr-kpi-v dash-skeleton" data-draw="k-r"></span><span class="svr-kpi-n">Pearson r of daily figures</span></div>
+          <div class="svr-kpi"><span class="svr-kpi-l">Correlation, weekly change</span><span class="svr-kpi-v dash-skeleton" data-draw="k-rc"></span><span class="svr-kpi-n">r of week-on-week changes</span></div>
+        </div>
+        <p class="svr-read" data-draw="read" data-source="stats lags"></p>
+      </section>
+      <section id="timeline" class="svr-sec">
+    <h3>Weekly spend and revenue</h3>
+    <p class="svr-sub">Monday-to-Sunday totals, full weeks only. Both lines share one rupee axis.</p>
+    <div class="svr-legend"><span><i class="svr-sw svr-sw-line" data-c="1"></i>Revenue</span><span><i class="svr-sw svr-sw-line" data-c="0"></i>Spend</span></div>
+    <div class="svr-chart svr-tall dash-skeleton" id="ts-chart" data-draw="ts" data-source="weekly"></div>
+  </section>
+      <section id="roas-trend" class="svr-sec">
+    <h3>Weekly ROAS</h3>
+    <p class="svr-sub">Revenue ÷ spend for each full week. The dashed line is the ROAS for the selected dates.</p>
+    <div class="svr-chart dash-skeleton" id="roas-chart" data-draw="roas" data-source="weekly stats"></div>
+  </section>
+    </div>
+
+    <div class="svr-pane" data-tabs-pane="channel" data-name="response" hidden>
+      <div class="svr-two">
+        <section id="scatter" class="svr-sec">
+      <h3>Each day: spend against revenue</h3>
+      <p class="svr-sub">One dot per day, with the least-squares line through them.</p>
+      <div class="svr-chart svr-tall dash-skeleton" id="scatter-chart" data-draw="scatter" data-source="series stats"></div>
+      <p class="svr-axis-cap">Across: daily spend. Up: daily revenue.</p>
+    </section>
+        <section id="lag" class="svr-sec">
+      <h3>Does revenue follow spend a few days later?</h3>
+      <p class="svr-sub">Correlation between spend on one day and revenue 0 to 14 days later. The darkest bar is the strongest link.</p>
+      <div class="svr-chart svr-tall dash-skeleton" id="lag-chart" data-draw="lag" data-source="lags"></div>
+      <p class="svr-axis-cap">Across: days between spend and revenue. Up: correlation (r).</p>
+    </section>
+      </div>
+      <section id="changes" class="svr-sec">
+    <h3>Week-on-week change in spend against change in revenue</h3>
+    <p class="svr-sub">One dot per week: how much spend and revenue moved from the week before. The slope of the dashed line is the incremental ROAS. Dots in the top-right are weeks when more spend came with more revenue.</p>
+    <div class="svr-chart svr-tall dash-skeleton" id="changes-chart" data-draw="dchg" data-source="changes stats"></div>
+    <p class="svr-axis-cap">Across: change in weekly spend. Up: change in weekly revenue.</p>
+  </section>
+    </div>
+
+    <div class="svr-pane" data-tabs-pane="channel" data-name="iroas" hidden>
+      <div class="svr-kpis" data-draw="ch-ikpis" data-source="iroas_ch"></div>
+      <section id="ch-roll" class="svr-sec">
+        <h3>Incremental ROAS over time</h3>
+        <p class="svr-sub">Each point is the incremental ROAS of the 13 week-on-week changes ending that week, about a quarter. The dashed line is 1×.</p>
+        <div class="svr-chart svr-tall dash-skeleton" data-draw="iroll" data-source="iroas_roll iroas_ch"></div>
+      </section>
+      <section id="ch-iq" class="svr-sec">
+        <h3>Incremental ROAS by quarter</h3>
+        <p class="svr-sub">About 12 week-on-week changes per quarter, so single quarters are noisy.</p>
+        <div data-draw="ch-iq" data-source="iroas_q"></div>
+      </section>
+    </div>
+
+    <div class="svr-pane" data-tabs-pane="channel" data-name="tables" hidden>
+      <section class="svr-sec">
+        <h3>Monthly</h3>
+        <p class="svr-sub">Calendar months in the selected dates, with the change from the month before. A month cut short by the dates has fewer days.</p>
+        <div data-draw="ch-monthly" data-source="monthly"></div>
+      </section>
+      <section class="svr-sec">
+        <h3>Weekly</h3>
+        <p class="svr-sub">Monday-to-Sunday weeks, with the change from the week before. Partial weeks at either end show fewer days.</p>
+        <div data-draw="ch-weekly" data-source="weekly"></div>
+      </section>
+      <section class="svr-sec">
+        <h3>Daily</h3>
+        <div data-draw="ch-daily" data-source="series"></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ============ IROAS ============ -->
+  <section class="svr-view" data-view="iroas" aria-labelledby="view-title" hidden>
+    <p class="svr-sub svr-intro">Incremental ROAS (iROAS) is the extra weekly revenue that came with each extra ₹1 of weekly spend, measured from week-on-week changes. Above 1×, an extra rupee of spend brought back more than a rupee of revenue. Revenue here is net sales, not margin, so the bar for paying back on profit sits higher than 1×.</p>
+    <div class="svr-tabs" role="tablist" aria-label="Incremental ROAS" data-tabs="iroas">
+      <button type="button" role="tab" data-pane="summary">By channel</button>
+      <button type="button" role="tab" data-pane="quarter">By quarter</button>
+      <button type="button" role="tab" data-pane="time">Over time</button>
+      <button type="button" role="tab" data-pane="weekly">Weekly changes</button>
+    </div>
+    <div class="svr-pane" data-tabs-pane="iroas" data-name="summary">
+      <section id="iroas-verdict" class="svr-sec">
+    <p class="svr-read" data-draw="iverdict" data-source="iroas_ch"></p>
+  </section>
+      <section id="iroas-range" class="svr-sec">
     <h3>Incremental ROAS with its likely range</h3>
     <p class="svr-sub">The line around each dot is an approximate 95% range for the true incremental ROAS. A wide line means the weekly figures are too noisy to pin it down. The dashed line is 1×.</p>
     <div class="svr-legend"><span><i class="svr-sw" data-c="5"></i>Incremental ROAS, with range</span><span><i class="svr-sw" data-c="4"></i>Average ROAS</span></div>
     <div class="svr-chart dash-skeleton" id="iroas-forest" data-draw="iforest" data-source="iroas_ch"></div>
   </section>
-
-  <section id="iroas-table" class="svr-sec">
-    <h3>Incremental ROAS figures</h3>
-    <p class="svr-sub">"Pays back" means the whole range sits above 1×. "Unclear" means the range crosses 1×. "Incremental share" is incremental ROAS as a share of average ROAS: low shares mean most of the channel's revenue arrives whether or not spend moves.</p>
-    <div class="svr-tablewrap">
-      <table class="svr-table" data-source="iroas_ch" data-row-key="channel">
-        <thead><tr>
-          <th data-field="channel">Channel</th>
-          <th data-field="roas">Average ROAS</th>
-          <th data-field="iroas">Incremental ROAS</th>
-          <th data-field="lo">Range, low</th>
-          <th data-field="hi">Range, high</th>
-          <th data-field="share_pct">Incremental share</th>
-          <th data-field="weeks">Week pairs</th>
-          <th data-field="verdict">Extra spend</th>
-        </tr></thead>
-        <tbody data-draw="itbl"></tbody>
-      </table>
+      <section id="iroas-table" class="svr-sec">
+        <h3>Incremental ROAS figures</h3>
+        <p class="svr-sub">"Pays back" means the whole range sits above 1×. "Unclear" means the range crosses 1×. "Incremental share" is incremental ROAS as a share of average ROAS: low shares mean most of the channel's revenue arrives whether or not spend moves.</p>
+        <div data-draw="i-table" data-source="iroas_ch"></div>
+      </section>
     </div>
-  </section>
-
-  <section id="iroas-quarters" class="svr-sec">
+    <div class="svr-pane" data-tabs-pane="iroas" data-name="quarter" hidden>
+      <section id="iroas-quarters" class="svr-sec">
     <h3>Incremental ROAS by quarter</h3>
     <p class="svr-sub">Each cell uses the week-on-week changes inside that quarter, about 12 of them, so single cells are noisy. Read the run of a row rather than any one cell. Blank cells had too few weeks or no change in spend. A quarter cut short by the date range shows fewer weeks.</p>
     <div class="svr-legend"><span><i class="svr-sw" data-c="5"></i>Below 1×</span><span><i class="svr-sw" data-c="1"></i>Above 1×</span><span>Deeper shade is further from 1×</span></div>
     <div class="svr-chart dash-skeleton" id="iroas-quarter-chart" data-draw="iqhm" data-source="iroas_q iroas_ch"></div>
   </section>
-
-  <section id="iroas-panels" class="svr-sec">
+      <section class="svr-sec">
+        <h3>By quarter, as a table</h3>
+        <div data-draw="i-qpivot" data-source="iroas_q iroas_ch"></div>
+      </section>
+    </div>
+    <div class="svr-pane" data-tabs-pane="iroas" data-name="time" hidden>
+      <section id="iroas-roll" class="svr-sec">
+        <h3>Rolling 13-week incremental ROAS</h3>
+        <p class="svr-sub">Each point is the incremental ROAS of the 13 week-on-week changes ending that week. A falling line means extra spend has been bringing back less.</p>
+        <div class="svr-controls">
+          <label for="iroll-ch">Channel</label>
+          <select id="iroll-ch" class="dash-select" data-draw="iroll-ch" data-source="iroas_ch"></select>
+        </div>
+        <div class="svr-chart svr-tall dash-skeleton" data-draw="iroll" data-use="ich" data-source="iroas_roll iroas_ch"></div>
+      </section>
+    </div>
+    <div class="svr-pane" data-tabs-pane="iroas" data-name="weekly" hidden>
+      <section id="iroas-panels" class="svr-sec">
     <h3>Week-on-week changes, channel by channel</h3>
     <p class="svr-sub">One dot per week: change in spend (across) against change in revenue (up), each panel on its own scales. The slope of the dashed line is that channel's incremental ROAS.</p>
     <div class="svr-multi dash-skeleton" id="iroas-multi" data-draw="imulti" data-source="changes iroas_ch"></div>
   </section>
-
-
-  <h2 class="svr-part" id="correlation-part">Correlation and channel figures</h2>
-
-  <section id="correlation" class="svr-sec">
-    <h3>Spend and revenue correlation, channel by channel</h3>
-    <p class="svr-sub">Daily spend (across) against daily revenue (up), one dot per day, each panel on its own scales. The figure beside each name is the daily correlation r.</p>
-    <div class="svr-multi dash-skeleton" id="corr-panels" data-draw="cmulti" data-source="series stats"></div>
+    </div>
   </section>
 
-  <section id="channels" class="svr-sec">
+  <!-- ============ CORRELATION ============ -->
+  <section class="svr-view" data-view="corr" aria-labelledby="view-title" hidden>
+    <div class="svr-tabs" role="tablist" aria-label="Correlation" data-tabs="corr">
+      <button type="button" role="tab" data-pane="summary">By channel</button>
+      <button type="button" role="tab" data-pane="panels">Daily scatter, channel by channel</button>
+    </div>
+    <div class="svr-pane" data-tabs-pane="corr" data-name="summary">
+      <section id="channels" class="svr-sec">
     <h3>Which channels' revenue moves with their spend</h3>
     <p class="svr-sub">A high daily r with a low weekly-change r means spend and revenue grew or shrank together over months, but a change in spend one week did not line up with a change in revenue that week.</p>
     <div class="svr-legend"><span><i class="svr-sw" data-c="2"></i>Daily figures</span><span><i class="svr-sw" data-c="3"></i>Week-on-week changes</span></div>
     <div class="svr-chart dash-skeleton" id="corr-chart" data-draw="corrs" data-source="stats"></div>
   </section>
-
-  <section id="table" class="svr-sec">
-    <h3>Channel figures</h3>
-    <div class="svr-tablewrap">
-      <table class="svr-table" data-source="stats" data-row-key="channel">
-        <thead><tr>
-          <th data-field="channel">Channel</th>
-          <th data-field="spend">Spend</th>
-          <th data-field="revenue">Revenue</th>
-          <th data-field="roas">ROAS</th>
-          <th data-field="iroas">Incremental ROAS</th>
-          <th data-field="r_daily">r, daily</th>
-          <th data-field="r_change">r, weekly change</th>
-        </tr></thead>
-        <tbody data-draw="tbl"></tbody>
-      </table>
+      <section class="svr-sec">
+        <h3>Correlation figures</h3>
+        <p class="svr-sub">"Strongest lag" is the number of days after the spend at which revenue correlates best with it, out of 0 to 14.</p>
+        <div data-draw="k-table" data-source="scorecard"></div>
+      </section>
+    </div>
+    <div class="svr-pane" data-tabs-pane="corr" data-name="panels" hidden>
+      <section id="correlation" class="svr-sec">
+    <h3>Spend and revenue correlation, channel by channel</h3>
+    <p class="svr-sub">Daily spend (across) against daily revenue (up), one dot per day, each panel on its own scales. The figure beside each name is the daily correlation r.</p>
+    <div class="svr-multi dash-skeleton" id="corr-panels" data-draw="cmulti" data-source="series stats"></div>
+  </section>
     </div>
   </section>
 
-  <details class="svr-notes" id="notes">
-    <summary>How these numbers are worked out, and what to keep in mind</summary>
+  <!-- ============ DATA TABLES ============ -->
+  <section class="svr-view" data-view="data" aria-labelledby="view-title" hidden>
+    <p class="svr-sub svr-intro">Every table behind the page, for the selected dates. Sort by any column, narrow to one channel, and download as CSV for Excel or Sheets. Downloads carry full-precision figures in rupees, not the rounded ones shown.</p>
+    <div class="svr-tabs svr-tabs-wrap" role="tablist" aria-label="Table" data-draw="d-pick"></div>
+    <div class="svr-controls">
+      <label for="d-ch">Channel</label>
+      <select id="d-ch" class="dash-select" data-draw="d-ch" data-source="stats"></select>
+    </div>
+    <p class="svr-sub" data-draw="d-desc"></p>
+    <div data-draw="d-table" data-source="series weekly monthly changes scorecard iroas_ch iroas_q iroas_roll lags"></div>
+  </section>
+
+  <!-- ============ NOTES ============ -->
+  <section class="svr-view" data-view="notes" aria-labelledby="view-title" hidden>
+    <section class="svr-notes svr-sec" id="notes">
+      <h3>How these numbers are worked out, and what to keep in mind</h3>
     <ul>
       <li>The date filter narrows the days every figure and chart uses. Weeks and months cut short by the range are handled as elsewhere: weekly figures use full Monday-to-Sunday weeks only, so a range shorter than about two months leaves little to measure week-on-week change from.</li>
       <li>Source: the Spends and Revenue tabs of the Atomic AI spends/revenue workbook, one row per day and channel, 1 Apr 2025 to 29 Nov 2026. 30 Nov is left out because most channels had not reported it yet.</li>
@@ -419,7 +623,8 @@
       <li>Correlation does not prove cause. Spend is often raised for sales events that would lift revenue anyway, which also pushes incremental ROAS up.</li>
       <li>Website spend falls to about ₹400 a day from October 2026, down from lakhs a day. If that reflects a change in what the workbook records rather than a real cut, the Website and All-channel figures overstate the link.</li>
     </ul>
-  </details>
+  </section>
+  </section>
 </div>
 
 <script>
@@ -645,6 +850,62 @@
       return out.sort((a, b) => (a.channel === b.channel ? (a.quarter < b.quarter ? -1 : 1) : a.channel < b.channel ? -1 : 1));
     },
   });
+
+  dash.calc('iroas_roll', {
+    title: 'Rolling 13-week incremental ROAS',
+    description: 'Per channel, for each week: slope of revenue change on spend change over the 13 week-on-week changes ending that week; empty when spend did not change.',
+    inputs: ['changes'],
+    fn: (changes) => {
+      const N = 13;
+      const by = new Map();
+      for (const c of changes) {
+        if (!by.has(c.channel)) by.set(c.channel, []);
+        by.get(c.channel).push(c);
+      }
+      const out = [];
+      for (const [channel, rows] of by) {
+        rows.sort((a, b) => (a.week < b.week ? -1 : 1));
+        for (let i = N - 1; i < rows.length; i++) {
+          const w = rows.slice(i - N + 1, i + 1);
+          const mx = w.reduce((a, r) => a + r.d_spend, 0) / N, my = w.reduce((a, r) => a + r.d_revenue, 0) / N;
+          let sxx = 0, sxy = 0;
+          for (const r of w) { const x = r.d_spend - mx; sxx += x * x; sxy += x * (r.d_revenue - my); }
+          out.push({ channel, week: rows[i].week, from_week: w[0].week, weeks: N, iroas: sxx > 0 ? sxy / sxx : null });
+        }
+      }
+      return out;
+    },
+  });
+
+  dash.calc('scorecard', {
+    title: 'Channel scorecard',
+    description: 'Per channel: days, spend and revenue with their share of the all-channel total, average daily spend and revenue, ROAS, incremental ROAS with its range and verdict, correlations, and the lag (0–14 days) at which revenue correlates best with spend.',
+    inputs: ['stats', 'iroas_ch', 'lags'],
+    fn: (stats, iroas, lags) => {
+      const all = stats.find((s) => s.channel === 'All channels') || { spend: 0, revenue: 0 };
+      const ib = new Map(iroas.map((r) => [r.channel, r]));
+      const best = new Map();
+      for (const l of lags) {
+        if (l.r == null) continue;
+        const b = best.get(l.channel);
+        if (!b || l.r > b.r) best.set(l.channel, l);
+      }
+      return stats.map((s) => {
+        const i = ib.get(s.channel) || {};
+        const b = best.get(s.channel);
+        return {
+          channel: s.channel, days: s.days, spend: s.spend, revenue: s.revenue,
+          spend_share: all.spend ? (s.spend / all.spend) * 100 : null,
+          revenue_share: all.revenue ? (s.revenue / all.revenue) * 100 : null,
+          avg_daily_spend: s.days ? s.spend / s.days : null,
+          avg_daily_revenue: s.days ? s.revenue / s.days : null,
+          roas: s.roas, iroas: i.iroas ?? null, lo: i.lo ?? null, hi: i.hi ?? null, share_pct: i.share_pct ?? null, verdict: i.verdict || 'Not enough data',
+          r_daily: s.r_daily, r_change: s.r_change,
+          best_lag: b ? b.lag : null, best_lag_r: b ? b.r : null,
+        };
+      });
+    },
+  });
 </script>
 
 <script>
@@ -782,8 +1043,8 @@
         return { name, chart: c };
       });
     };
-    const setCh = (c) => { state.ch = c; DRAWS.forEach((n) => dash.draw(n)); };
-    return { state, col, inr, inrAxis, r2, x2, pd, pm, fd, fm, fmon, enc, status, msg, placeholder, mark, mkTip, showTip, frame, hoverX, labelWidth, chLabel, panels, setCh };
+    const setCh = (c, stay) => { state.ch = c; DRAWS.forEach((n) => dash.draw(n)); if (window.SVRNAV) window.SVRNAV.onCh(c, stay); };
+    return { state, col, inr, inrAxis, r2, x2, pd, pm, fd, fm, fmon, enc, status, msg, placeholder, mark, mkTip, showTip, frame, hoverX, labelWidth, chLabel, panels, setCh, DRAWS };
   })();
 
   // Legend swatches take the series colors.
@@ -825,7 +1086,7 @@
       const s = dash.data('stats');
       if (s.status === 'loading') { el.classList.add('dash-skeleton'); el.replaceChildren(); return; }
       el.classList.remove('dash-skeleton');
-      const row = s.status === 'ok' ? s.data.find((r) => r.channel === S.state.ch) : null;
+      const row = s.status === 'ok' ? s.data.find((r) => r.channel === (el.dataset.ch || S.state.ch)) : null;
       if (!row || row[field] == null) { el.textContent = '—'; return; }
       el.replaceChildren(S.mark(fmt(row[field]), 'stats', field, 'channel=' + S.enc(row.channel)));
     });
@@ -868,10 +1129,11 @@
   dash.draw('ts', (el) => {
     const st = S.status('weekly'); if (st !== 'ok') return S.placeholder(el, st);
     el.classList.remove('dash-skeleton');
-    const rows = dash.data('weekly').data.filter((r) => r.channel === S.state.ch && r.days === 7).map((r) => ({ ...r, d: S.pd(r.week) }));
+    const CH = el.dataset.ch || S.state.ch;
+    const rows = dash.data('weekly').data.filter((r) => r.channel === CH && r.days === 7).map((r) => ({ ...r, d: S.pd(r.week) }));
     if (rows.length < 2) { el.replaceChildren(S.msg('There are not enough full weeks for this channel.')); return; }
     const W = el.clientWidth || 600, H = Math.round(Math.max(240, Math.min(360, W * 0.42)));
-    const f = S.frame(el, { H, x: d3.scaleUtc().domain(d3.extent(rows, (r) => r.d)), yDomain: [0, d3.max(rows, (r) => Math.max(r.spend, r.revenue)) || 1], yFmt: S.inrAxis, xFmt: S.fm, xTicks: Math.max(2, Math.floor(W / 110)), label: `Weekly spend and revenue for ${S.state.ch}` });
+    const f = S.frame(el, { H, x: d3.scaleUtc().domain(d3.extent(rows, (r) => r.d)), yDomain: [0, d3.max(rows, (r) => Math.max(r.spend, r.revenue)) || 1], yFmt: S.inrAxis, xFmt: S.fm, xTicks: Math.max(2, Math.floor(W / 110)), label: `Weekly spend and revenue for ${CH}` });
     const series = [{ k: 'revenue', name: 'Revenue', c: S.col(1) }, { k: 'spend', name: 'Spend', c: S.col(0) }];
     for (const s of series) {
       f.g.append('path').attr('fill', 'none').attr('stroke-width', 2).attr('stroke-linejoin', 'round').style('stroke', s.c)
@@ -1464,6 +1726,374 @@
     el.textContent = n < 56 ? 'Fewer than 8 weeks selected, so week-on-week figures (incremental ROAS and weekly-change correlation) rest on very few points or cannot be worked out.' : '';
   });
 
+  // ---- Sortable, downloadable data tables ----
+  const F = {
+    text: { show: (v) => (v == null || v === '' ? '—' : String(v)), csv: (v) => v ?? '' },
+    int: { show: (v) => (v == null ? '—' : String(v)), csv: (v) => v ?? '', num: true },
+    inr: { show: S.inr, csv: (v) => (v == null ? '' : Math.round(v)), num: true },
+    dinr: { show: (v) => (v == null ? '—' : (v > 0 ? '+' : '') + S.inr(v)), csv: (v) => (v == null ? '' : Math.round(v)), num: true, sign: true },
+    x: { show: S.x2, csv: (v) => (v == null ? '' : +v.toFixed(4)), num: true },
+    r: { show: S.r2, csv: (v) => (v == null ? '' : +v.toFixed(4)), num: true },
+    pct: { show: (v) => (v == null ? '—' : v.toFixed(1) + '%'), csv: (v) => (v == null ? '' : +v.toFixed(2)), num: true },
+    dpct: { show: (v) => (v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(1) + '%'), csv: (v) => (v == null ? '' : +v.toFixed(2)), num: true, sign: true },
+    date: { show: (v) => (v ? S.fd(S.pd(v)) : '—'), csv: (v) => v ?? '' },
+    month: { show: (v) => (v ? S.fmon(S.pm(v)) : '—'), csv: (v) => v ?? '' },
+    quarter: { show: (v) => (v ? v.slice(5) + ' ' + v.slice(0, 4) : '—'), csv: (v) => v ?? '' },
+    verdict: { show: (v) => v ?? '—', csv: (v) => v ?? '', chip: true },
+  };
+  const verdictCol = (v) => (v === 'Pays back' ? 'var(--color-ok)' : v === 'Below 1×' ? 'var(--color-bad)' : 'var(--color-warn)');
+  const TSTATE = new Map();
+  const rangeTag = () => {
+    const s = dash.data('series');
+    if (s.status !== 'ok' || !s.data.length) return '';
+    const ext = d3.extent(s.data, (r) => r.date);
+    return ext[0] + '_to_' + ext[1];
+  };
+  const csvCell = (v) => { const s = String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const download = (spec, rows) => {
+    const head = spec.cols.map((c) => csvCell(c.csvLabel || c.label));
+    const lines = rows.map((r) => spec.cols.map((c) => csvCell(F[c.f].csv(r[c.k]))).join(','));
+    const blob = new Blob(['﻿' + [head.join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = spec.file + '_' + rangeTag() + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const dlIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+  // spec: { key, file, cols: [{k, label, f, csvLabel}], rows, sort: [k, dir], page, onRow, isSel, pin: row => bool (kept on top), scroll }
+  S.table = (el, spec) => {
+    el.classList.remove('dash-skeleton');
+    const st = TSTATE.get(spec.key) || { sort: spec.sort || null, shown: spec.page || 1e9 };
+    TSTATE.set(spec.key, st);
+    const render = () => {
+      let rows = spec.rows.slice();
+      if (st.sort) {
+        const [k, dir] = st.sort, col = spec.cols.find((c) => c.k === k);
+        const num = col && F[col.f].num;
+        rows.sort((a, b) => {
+          if (spec.pin) { const pa = spec.pin(a), pb = spec.pin(b); if (pa !== pb) return pa ? -1 : 1; }
+          const va = a[k], vb = b[k];
+          if (va == null && vb == null) return 0;
+          if (va == null) return 1;
+          if (vb == null) return -1;
+          const c = num ? va - vb : String(va).localeCompare(String(vb));
+          return dir === 'asc' ? c : -c;
+        });
+      }
+      const bar = document.createElement('div'); bar.className = 'svr-tbar';
+      const cnt = document.createElement('span'); cnt.className = 'svr-tcount';
+      cnt.textContent = rows.length.toLocaleString('en-IN') + (rows.length === 1 ? ' row' : ' rows') + (rows.length > st.shown ? ', showing ' + st.shown.toLocaleString('en-IN') : '');
+      const dl = document.createElement('button'); dl.type = 'button'; dl.className = 'svr-btn'; dl.innerHTML = dlIcon + 'Download CSV';
+      dl.onclick = () => download(spec, rows);
+      bar.append(cnt, dl);
+      const wrap = document.createElement('div'); wrap.className = 'svr-tablewrap' + (spec.scroll === false ? '' : ' svr-scroll');
+      const t = document.createElement('table'); t.className = 'svr-table' + (spec.onRow ? '' : ' svr-static');
+      const thead = t.createTHead().insertRow();
+      for (const c of spec.cols) {
+        const th = document.createElement('th'); th.scope = 'col';
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = c.label;
+        if (st.sort && st.sort[0] === c.k) th.setAttribute('aria-sort', st.sort[1] === 'asc' ? 'ascending' : 'descending');
+        b.onclick = () => {
+          const num = F[c.f].num;
+          st.sort = st.sort && st.sort[0] === c.k ? [c.k, st.sort[1] === 'asc' ? 'desc' : 'asc'] : [c.k, num ? 'desc' : 'asc'];
+          el.replaceChildren(...render());
+        };
+        th.appendChild(b); thead.appendChild(th);
+      }
+      const tb = t.createTBody();
+      for (const r of rows.slice(0, st.shown)) {
+        const tr = tb.insertRow();
+        if (spec.isSel && spec.isSel(r)) tr.className = 'svr-sel';
+        if (spec.pin && spec.pin(r)) tr.classList.add('svr-total');
+        for (const c of spec.cols) {
+          const td = tr.insertCell(), fm = F[c.f], v = r[c.k];
+          if (fm.chip) {
+            const chip = document.createElement('span'); chip.className = 'svr-chip'; chip.style.color = verdictCol(v); chip.textContent = fm.show(v); td.appendChild(chip);
+          } else td.textContent = fm.show(v);
+          if (fm.sign && v != null && v !== 0) td.className = v < 0 ? 'svr-neg' : 'svr-pos';
+        }
+        if (spec.onRow) {
+          tr.tabIndex = 0;
+          tr.onclick = () => spec.onRow(r);
+          tr.onkeydown = (e) => { if (e.key === 'Enter') spec.onRow(r); };
+        }
+      }
+      wrap.appendChild(t);
+      const out = [bar, wrap];
+      if (rows.length > st.shown) {
+        const more = document.createElement('button'); more.type = 'button'; more.className = 'svr-btn svr-more';
+        const n = Math.min(spec.page, rows.length - st.shown);
+        more.textContent = 'Show ' + n.toLocaleString('en-IN') + ' more';
+        more.onclick = () => { st.shown += spec.page; el.replaceChildren(...render()); };
+        out.push(more);
+      }
+      return out;
+    };
+    el.replaceChildren(...render());
+  };
+  const tableWait = (el, ...ids) => {
+    const st = S.status(...ids);
+    if (st === 'ok') return false;
+    if (st === 'error') el.replaceChildren(S.msg('This table could not load its data.'));
+    else { el.classList.add('dash-skeleton'); el.style.minHeight = '160px'; }
+    return true;
+  };
+  const isAll = (r) => r.channel === 'All channels';
+  const openCh = (r) => S.setCh(r.channel);
+
+  // Column sets shared by several tables
+  const C = {
+    channel: { k: 'channel', label: 'Channel', f: 'text' },
+    days: { k: 'days', label: 'Days', f: 'int' },
+    spend: { k: 'spend', label: 'Spend', f: 'inr', csvLabel: 'Spend (₹)' },
+    revenue: { k: 'revenue', label: 'Revenue', f: 'inr', csvLabel: 'Revenue (₹)' },
+    roas: { k: 'roas', label: 'ROAS', f: 'x' },
+    iroas: { k: 'iroas', label: 'Incremental ROAS', f: 'x' },
+    lo: { k: 'lo', label: 'Range, low', f: 'x' },
+    hi: { k: 'hi', label: 'Range, high', f: 'x' },
+    share: { k: 'share_pct', label: 'Incremental share', f: 'pct', csvLabel: 'Incremental share (%)' },
+    verdict: { k: 'verdict', label: 'Extra spend', f: 'verdict' },
+    weeks: { k: 'weeks', label: 'Week pairs', f: 'int' },
+  };
+  const SCORE_COLS = [C.channel, C.spend, { k: 'spend_share', label: 'Share of spend', f: 'pct', csvLabel: 'Share of spend (%)' }, C.revenue, { k: 'revenue_share', label: 'Share of revenue', f: 'pct', csvLabel: 'Share of revenue (%)' }, C.roas, C.iroas, C.share, C.verdict];
+  const SCORE_FULL = [C.channel, C.days, C.spend, { k: 'spend_share', label: 'Share of spend', f: 'pct', csvLabel: 'Share of spend (%)' }, C.revenue, { k: 'revenue_share', label: 'Share of revenue', f: 'pct', csvLabel: 'Share of revenue (%)' },
+    { k: 'avg_daily_spend', label: 'Spend per day', f: 'inr', csvLabel: 'Spend per day (₹)' }, { k: 'avg_daily_revenue', label: 'Revenue per day', f: 'inr', csvLabel: 'Revenue per day (₹)' },
+    C.roas, C.iroas, C.lo, C.hi, C.share, C.verdict, { k: 'r_daily', label: 'r, daily', f: 'r' }, { k: 'r_change', label: 'r, weekly change', f: 'r' }, { k: 'best_lag', label: 'Strongest lag (days)', f: 'int' }, { k: 'best_lag_r', label: 'r at that lag', f: 'r' }];
+  const IROAS_COLS = [C.channel, C.roas, C.iroas, C.lo, C.hi, C.share, C.weeks, C.verdict];
+
+  dash.draw('o-score', (el) => {
+    if (tableWait(el, 'scorecard')) return;
+    S.table(el, { key: 'o-score', file: 'channel_scorecard', cols: SCORE_COLS, rows: dash.data('scorecard').data, sort: ['revenue', 'desc'], pin: isAll, onRow: openCh, scroll: false });
+  });
+
+  dash.draw('k-table', (el) => {
+    if (tableWait(el, 'scorecard')) return;
+    S.table(el, { key: 'k-table', file: 'correlation_by_channel', scroll: false, pin: isAll, onRow: openCh, sort: ['r_change', 'desc'],
+      cols: [C.channel, C.days, { k: 'r_daily', label: 'r, daily', f: 'r' }, { k: 'r_change', label: 'r, weekly change', f: 'r' }, { k: 'best_lag', label: 'Strongest lag (days)', f: 'int' }, { k: 'best_lag_r', label: 'r at that lag', f: 'r' }],
+      rows: dash.data('scorecard').data });
+  });
+
+  dash.draw('i-table', (el) => {
+    if (tableWait(el, 'iroas_ch')) return;
+    S.table(el, { key: 'i-table', file: 'incremental_roas_by_channel', cols: IROAS_COLS, rows: dash.data('iroas_ch').data, sort: ['iroas', 'desc'], pin: isAll, onRow: openCh, scroll: false });
+  });
+
+  // Pivot: channels down, months (or quarters) across
+  const pivot = (keys, order, byKey, keyLabel, f, extra) => {
+    const rows = order.map((ch) => {
+      const r = { channel: ch };
+      for (const k of keys) { const v = byKey.get(ch + '|' + k); r[k] = v == null ? null : v; }
+      if (extra) r._x = extra(ch);
+      return r;
+    });
+    const cols = [C.channel, ...keys.map((k) => ({ k, label: keyLabel(k), f }))];
+    return { rows, cols };
+  };
+  S.state.pivot = 'roas';
+  dash.draw('c-pivot-pick', (el) => {
+    const opts = [['roas', 'ROAS'], ['revenue', 'Revenue'], ['spend', 'Spend']];
+    el.replaceChildren(...opts.map(([k, label]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(S.state.pivot === k)); b.textContent = label;
+      b.onclick = () => { S.state.pivot = k; dash.draw('c-pivot-pick'); dash.draw('c-pivot'); };
+      return b;
+    }));
+  });
+  dash.draw('c-pivot', (el) => {
+    if (tableWait(el, 'monthly', 'stats')) return;
+    const m = S.state.pivot, data = dash.data('monthly').data;
+    const months = [...new Set(data.map((r) => r.month))].sort();
+    const order = dash.data('stats').data.map((r) => r.channel);
+    const by = new Map(data.map((r) => [r.channel + '|' + r.month, r[m]]));
+    const totals = new Map(dash.data('stats').data.map((r) => [r.channel, r[m]]));
+    const p = pivot(months, order, by, (k) => S.fm(S.pm(k)), m === 'roas' ? 'x' : 'inr');
+    p.rows.forEach((r) => { r.total = totals.get(r.channel); });
+    p.cols.push({ k: 'total', label: m === 'roas' ? 'Selected dates' : 'Total', f: m === 'roas' ? 'x' : 'inr' });
+    if (m !== 'roas') p.cols.slice(1).forEach((c) => { c.csvLabel = c.label + ' (₹)'; });
+    S.table(el, { key: 'c-pivot-' + m, file: 'monthly_' + m + '_by_channel', cols: p.cols, rows: p.rows, pin: isAll, onRow: openCh });
+  });
+
+  dash.draw('i-qpivot', (el) => {
+    if (tableWait(el, 'iroas_q', 'iroas_ch')) return;
+    const data = dash.data('iroas_q').data;
+    const qs = [...new Set(data.map((r) => r.quarter))].sort();
+    const ich = dash.data('iroas_ch').data;
+    const order = ich.map((r) => r.channel);
+    const by = new Map(data.map((r) => [r.channel + '|' + r.quarter, r.iroas]));
+    const p = pivot(qs, order, by, (k) => k.slice(5) + " '" + k.slice(2, 4), 'x');
+    const tot = new Map(ich.map((r) => [r.channel, r.iroas]));
+    p.rows.forEach((r) => { r.total = tot.get(r.channel); });
+    p.cols.push({ k: 'total', label: 'Selected dates', f: 'x' });
+    S.table(el, { key: 'i-qpivot', file: 'incremental_roas_by_quarter', cols: p.cols, rows: p.rows, pin: isAll, onRow: openCh });
+  });
+
+  // ---- Channel deep dive ----
+  dash.draw('chtabs', (el) => {
+    const s = dash.data('stats');
+    if (s.status !== 'ok') return;
+    const chs = s.data;
+    if (!chs.some((r) => r.channel === S.state.ch)) S.state.ch = 'All channels';
+    el.replaceChildren(...chs.map((r) => {
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab');
+      const on = r.channel === S.state.ch;
+      b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+      b.append(r.channel);
+      const sm = document.createElement('small'); sm.textContent = S.x2(r.roas); b.appendChild(sm);
+      b.title = r.channel + ': ROAS ' + S.x2(r.roas);
+      b.onclick = () => S.setCh(r.channel, true);
+      return b;
+    }));
+    el.onkeydown = (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const i = chs.findIndex((r) => r.channel === S.state.ch);
+      const n = chs[(i + (e.key === 'ArrowRight' ? 1 : chs.length - 1)) % chs.length];
+      S.setCh(n.channel, true);
+      el.querySelector('[aria-selected="true"]')?.focus();
+    };
+    const sel = el.querySelector('[aria-selected="true"]');
+    if (sel && el.scrollWidth > el.clientWidth) el.scrollLeft = Math.max(0, sel.offsetLeft - el.clientWidth / 2 + sel.offsetWidth / 2);
+  });
+
+  dash.draw('ch-ikpis', (el) => {
+    const d = dash.data('iroas_ch');
+    if (d.status !== 'ok') return;
+    const r = d.data.find((x) => x.channel === S.state.ch);
+    const tile = (label, value, note, color) => {
+      const t = document.createElement('div'); t.className = 'svr-kpi';
+      const l = document.createElement('span'); l.className = 'svr-kpi-l'; l.textContent = label;
+      const v = document.createElement('span'); v.className = 'svr-kpi-v'; v.textContent = value; if (color) v.style.color = color;
+      const n = document.createElement('span'); n.className = 'svr-kpi-n'; n.textContent = note;
+      t.append(l, v, n); return t;
+    };
+    if (!r || r.iroas == null) { el.replaceChildren(S.msg('Too few full weeks in the selected dates to work out incremental ROAS for this channel.')); return; }
+    el.replaceChildren(
+      tile('Incremental ROAS', S.x2(r.iroas), 'Extra revenue per extra ₹1 of weekly spend'),
+      tile('Likely range', S.x2(r.lo) + ' – ' + S.x2(r.hi), 'Approximate 95% range'),
+      tile('Average ROAS', S.x2(r.roas), 'Revenue ÷ spend'),
+      tile('Incremental share', r.share_pct == null ? '—' : r.share_pct + '%', 'Incremental as a share of average'),
+      tile('Extra spend', r.verdict, r.weeks + ' week-on-week changes', verdictCol(r.verdict)),
+    );
+  });
+
+  dash.draw('ch-iq', (el) => {
+    if (tableWait(el, 'iroas_q')) return;
+    const rows = dash.data('iroas_q').data.filter((r) => r.channel === S.state.ch);
+    S.table(el, { key: 'ch-iq', file: 'incremental_roas_by_quarter_' + S.state.ch.replace(/\W+/g, '_'), scroll: false, sort: ['quarter', 'asc'],
+      cols: [{ k: 'quarter', label: 'Quarter', f: 'quarter' }, C.weeks, C.iroas], rows });
+  });
+
+  const withChange = (rows, keys) => rows.map((r, i) => {
+    const o = { ...r }, p = rows[i - 1];
+    for (const k of keys) o[k + '_chg'] = p && p[k] ? ((r[k] - p[k]) / p[k]) * 100 : null;
+    return o;
+  });
+  const slug = () => S.state.ch.replace(/\W+/g, '_').toLowerCase();
+  dash.draw('ch-monthly', (el) => {
+    if (tableWait(el, 'monthly')) return;
+    const rows = withChange(dash.data('monthly').data.filter((r) => r.channel === S.state.ch), ['spend', 'revenue']);
+    S.table(el, { key: 'ch-monthly', file: 'monthly_' + slug(), sort: ['month', 'desc'],
+      cols: [{ k: 'month', label: 'Month', f: 'month' }, C.days, C.spend, { k: 'spend_chg', label: 'Spend vs month before', f: 'dpct', csvLabel: 'Spend change (%)' }, C.revenue, { k: 'revenue_chg', label: 'Revenue vs month before', f: 'dpct', csvLabel: 'Revenue change (%)' }, C.roas], rows });
+  });
+  dash.draw('ch-weekly', (el) => {
+    if (tableWait(el, 'weekly')) return;
+    const rows = withChange(dash.data('weekly').data.filter((r) => r.channel === S.state.ch), ['spend', 'revenue']);
+    S.table(el, { key: 'ch-weekly', file: 'weekly_' + slug(), sort: ['week', 'desc'], page: 60,
+      cols: [{ k: 'week', label: 'Week starting', f: 'date' }, C.days, C.spend, { k: 'spend_chg', label: 'Spend vs week before', f: 'dpct', csvLabel: 'Spend change (%)' }, C.revenue, { k: 'revenue_chg', label: 'Revenue vs week before', f: 'dpct', csvLabel: 'Revenue change (%)' }, C.roas], rows });
+  });
+  const dailyRows = (ch) => dash.data('series').data.filter((r) => !ch || r.channel === ch).map((r) => ({ ...r, roas: r.spend > 0 && r.revenue != null ? r.revenue / r.spend : null }));
+  dash.draw('ch-daily', (el) => {
+    if (tableWait(el, 'series')) return;
+    S.table(el, { key: 'ch-daily', file: 'daily_' + slug(), sort: ['date', 'desc'], page: 100,
+      cols: [{ k: 'date', label: 'Date', f: 'date' }, C.spend, C.revenue, C.roas], rows: dailyRows(S.state.ch) });
+  });
+
+  // Rolling incremental ROAS
+  S.state.ich = 'All channels';
+  dash.draw('iroll-ch', (sel) => {
+    const d = dash.data('iroas_ch');
+    if (d.status !== 'ok') return;
+    const chs = d.data.map((r) => r.channel);
+    if (!chs.includes(S.state.ich)) S.state.ich = 'All channels';
+    sel.replaceChildren(...chs.map((c) => new Option(c, c)));
+    sel.value = S.state.ich;
+    sel.onchange = () => { S.state.ich = sel.value; dash.draw('iroll'); };
+  });
+  dash.draw('iroll', (el) => {
+    const st = S.status('iroas_roll', 'iroas_ch'); if (st !== 'ok') return S.placeholder(el, st);
+    el.classList.remove('dash-skeleton');
+    const ch = el.dataset.use === 'ich' ? S.state.ich : S.state.ch;
+    const rows = dash.data('iroas_roll').data.filter((r) => r.channel === ch && r.iroas != null).map((r) => ({ ...r, d: S.pd(r.week) }));
+    const overall = dash.data('iroas_ch').data.find((r) => r.channel === ch);
+    if (rows.length < 2) { el.replaceChildren(S.msg('A rolling figure needs at least 15 full weeks in the selected dates. Widen the dates to see it.')); return; }
+    const W = el.clientWidth || 600, H = Math.round(Math.max(240, Math.min(340, W * 0.4)));
+    const ext = d3.extent(rows, (r) => r.iroas);
+    const f = S.frame(el, { H, x: d3.scaleUtc().domain(d3.extent(rows, (r) => r.d)), yDomain: [Math.min(0, ext[0]), Math.max(1.2, ext[1])], yFmt: (v) => d3.format('~g')(v) + '×', xFmt: S.fm, xTicks: Math.max(2, Math.floor(W / 110)), label: `Rolling 13-week incremental ROAS for ${ch}` });
+    f.g.append('line').attr('class', 'svr-ref').attr('x1', 0).attr('x2', f.iw).attr('y1', f.y(1)).attr('y2', f.y(1));
+    f.g.append('text').attr('class', 'svr-lbl-m').attr('x', f.iw).attr('y', f.y(1) - 6).attr('text-anchor', 'end').text('1×');
+    if (f.y.domain()[0] < 0) f.g.append('line').attr('class', 'svr-zero').attr('x1', 0).attr('x2', f.iw).attr('y1', f.y(0)).attr('y2', f.y(0));
+    if (overall && overall.iroas != null) {
+      const Y = f.y(overall.iroas);
+      f.g.append('line').attr('x1', 0).attr('x2', f.iw).attr('y1', Y).attr('y2', Y).style('stroke', S.col(4)).attr('stroke-dasharray', '2 3').attr('stroke-width', 1.5);
+      f.g.append('text').attr('class', 'svr-lbl').attr('x', 4).attr('y', Y - 6).style('fill', S.col(4)).text('Selected dates ' + S.x2(overall.iroas));
+    }
+    const c = S.col(5);
+    f.g.append('path').attr('fill', 'none').attr('stroke-width', 2).attr('stroke-linejoin', 'round').style('stroke', c)
+      .attr('d', d3.line().x((r) => f.x(r.d)).y((r) => f.y(r.iroas))(rows));
+    S.hoverX(el, f, rows, (r) => r.d, [{ k: 'iroas', c }], (r) => ({
+      title: 'Week of ' + S.fd(r.d),
+      rows: [['13-week incremental ROAS', S.x2(r.iroas), c], ['Covers weeks from', S.fd(S.pd(r.from_week))]],
+    }));
+  });
+
+  // ---- Data tables view ----
+  const DS = [
+    { id: 'scorecard', label: 'Channel scorecard', src: ['scorecard'], desc: 'One row per channel: totals, shares, averages per day, ROAS, incremental ROAS with its range, correlations and the strongest lag.', file: 'channel_scorecard', cols: SCORE_FULL, sort: ['revenue', 'desc'], rows: () => dash.data('scorecard').data, pin: isAll },
+    { id: 'daily', label: 'Daily', src: ['series'], desc: 'Spend and revenue for each channel on each day, with "All channels" as the sum. A blank is a day the channel did not report.', file: 'daily', cols: [C.channel, { k: 'date', label: 'Date', f: 'date' }, C.spend, C.revenue, C.roas], sort: ['date', 'desc'], page: 200, rows: () => dailyRows() },
+    { id: 'weekly', label: 'Weekly', src: ['weekly'], desc: 'Monday-to-Sunday totals for each channel. Days counts the days with both figures; weeks cut short by the dates have fewer.', file: 'weekly', cols: [C.channel, { k: 'week', label: 'Week starting', f: 'date' }, C.days, C.spend, C.revenue, C.roas], sort: ['week', 'desc'], page: 200, rows: () => dash.data('weekly').data },
+    { id: 'monthly', label: 'Monthly', src: ['monthly'], desc: 'Calendar-month totals for each channel.', file: 'monthly', cols: [C.channel, { k: 'month', label: 'Month', f: 'month' }, C.days, C.spend, C.revenue, C.roas], sort: ['month', 'desc'], page: 200, rows: () => dash.data('monthly').data },
+    { id: 'changes', label: 'Week-on-week changes', src: ['changes'], desc: 'For each pair of consecutive full weeks, the change in spend and revenue from the week before. Incremental ROAS is fitted to these.', file: 'week_on_week_changes', cols: [C.channel, { k: 'week', label: 'Week starting', f: 'date' }, { k: 'd_spend', label: 'Change in spend', f: 'dinr', csvLabel: 'Change in spend (₹)' }, { k: 'd_revenue', label: 'Change in revenue', f: 'dinr', csvLabel: 'Change in revenue (₹)' }], sort: ['week', 'desc'], page: 200, rows: () => dash.data('changes').data },
+    { id: 'iroas', label: 'Incremental ROAS', src: ['iroas_ch'], desc: 'Incremental ROAS for each channel with its approximate 95% range and verdict.', file: 'incremental_roas_by_channel', cols: [...IROAS_COLS, { k: 'se', label: 'Standard error', f: 'x' }], sort: ['iroas', 'desc'], rows: () => dash.data('iroas_ch').data, pin: isAll },
+    { id: 'iroas_q', label: 'iROAS by quarter', src: ['iroas_q'], desc: 'Incremental ROAS for each channel in each calendar quarter, from the week-on-week changes in that quarter. Empty with fewer than 6 changes.', file: 'incremental_roas_by_quarter_long', cols: [C.channel, { k: 'quarter', label: 'Quarter', f: 'quarter' }, C.weeks, C.iroas], sort: ['quarter', 'desc'], rows: () => dash.data('iroas_q').data },
+    { id: 'iroas_roll', label: 'Rolling iROAS', src: ['iroas_roll'], desc: 'Incremental ROAS of the 13 week-on-week changes ending each week.', file: 'rolling_13_week_incremental_roas', cols: [C.channel, { k: 'week', label: 'Week ending window', f: 'date' }, { k: 'from_week', label: 'Window starts', f: 'date' }, C.iroas], sort: ['week', 'desc'], page: 200, rows: () => dash.data('iroas_roll').data },
+    { id: 'lags', label: 'Lag correlation', src: ['lags'], desc: 'Correlation between spend on a day and revenue 0 to 14 days later, for each channel.', file: 'lag_correlation', cols: [C.channel, { k: 'lag', label: 'Days later', f: 'int' }, { k: 'r', label: 'r', f: 'r' }, C.days], sort: ['channel', 'asc'], page: 200, rows: () => dash.data('lags').data },
+  ];
+  S.state.ds = 'scorecard';
+  S.state.dch = '';
+  dash.draw('d-pick', (el) => {
+    el.replaceChildren(...DS.map((d) => {
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(S.state.ds === d.id)); b.textContent = d.label;
+      b.onclick = () => { S.state.ds = d.id; ['d-pick', 'd-desc', 'd-table'].forEach((n) => dash.draw(n)); if (window.SVRNAV) SVRNAV.save(); };
+      return b;
+    }));
+  });
+  dash.draw('d-ch', (sel) => {
+    const s = dash.data('stats');
+    if (s.status !== 'ok') return;
+    const chs = s.data.map((r) => r.channel);
+    if (S.state.dch && !chs.includes(S.state.dch)) S.state.dch = '';
+    sel.replaceChildren(new Option('Every channel', ''), ...chs.map((c) => new Option(c, c)));
+    sel.value = S.state.dch;
+    sel.onchange = () => { S.state.dch = sel.value; dash.draw('d-table'); };
+  });
+  dash.draw('d-desc', (el) => { const d = DS.find((x) => x.id === S.state.ds); el.textContent = d ? d.desc : ''; });
+  dash.draw('d-table', (el) => {
+    const d = DS.find((x) => x.id === S.state.ds) || DS[0];
+    if (tableWait(el, ...d.src)) return;
+    let rows = d.rows();
+    if (S.state.dch) rows = rows.filter((r) => r.channel === S.state.dch);
+    const file = d.file + (S.state.dch ? '_' + S.state.dch.replace(/\W+/g, '_').toLowerCase() : '');
+    S.table(el, { key: 'd-' + d.id + '-' + S.state.dch, file, cols: d.cols, rows, sort: d.sort, page: d.page || 500, pin: d.pin });
+  });
+
+  dash.draw('t-span', (el) => {
+    const r = dash.data('daily_by_channel');
+    el.textContent = '1 Apr 2025 to 29 Nov 2026';
+    if (r.status === 'ok' && window.SVRNAV) el.textContent = SVRNAV.span();
+  });
+
+  S.DRAWS.push('chtabs', 'ch-ikpis', 'ch-iq', 'ch-monthly', 'ch-weekly', 'ch-daily', 'iroll', 'o-score', 'k-table', 'i-table', 'i-qpivot', 'c-pivot');
+
   // Table rows
   dash.draw('tbl', (tb) => {
     const s = dash.data('stats');
@@ -1487,6 +2117,7 @@
 
   <p class="site-foot">Source: the Spends and Revenue tabs of the Atomic AI spends/revenue workbook, exported 1 Dec 2026. Figures in Indian rupees.</p>
 </main>
+</div>
 <script type="text/csv" id="daily-by-channel">
 date,channel,spend,revenue
 2025-04-01,Website,442429.0,754393.81
@@ -8788,10 +9419,16 @@ date,channel,spend,revenue
 </script>
 <script>
   (() => {
+    const S = window.SVR;
     const rows = d3.csvParse(document.getElementById('daily-by-channel').textContent.trim());
     const dates = rows.map((r) => r.date);
     const MIN = d3.min(dates), MAX = d3.max(dates);
+    const app = document.getElementById('app'), nav = document.getElementById('nav'), scrim = document.getElementById('scrim'), toggle = document.getElementById('nav-toggle');
     const pre = document.getElementById('f-preset'), from = document.getElementById('f-from'), to = document.getElementById('f-to');
+    const VIEWS = { overview: 'Overview', compare: 'Compare channels', channel: 'Channel deep dive', iroas: 'Incremental ROAS', corr: 'Correlation', data: 'Data tables', notes: 'Notes and method' };
+    const st = { v: 'overview', tabs: {} };
+
+    // ---- Dates ----
     for (const el of [from, to]) { el.min = MIN; el.max = MAX; }
     const iso = (d) => d.toISOString().slice(0, 10);
     const day = (s) => new Date(s + 'T00:00:00Z');
@@ -8799,35 +9436,148 @@ date,channel,spend,revenue
     const monthsBack = (s, n) => { const d = day(s); d.setUTCMonth(d.getUTCMonth() - n); d.setUTCDate(d.getUTCDate() + 1); return iso(d); };
     const fyStartYear = (s) => (+s.slice(5, 7) >= 4 ? +s.slice(0, 4) : +s.slice(0, 4) - 1);
     const clamp = (s) => (s < MIN ? MIN : s > MAX ? MAX : s);
-    const presets = () => {
-      const fy = fyStartYear(MAX);
-      return {
-        all: [MIN, MAX],
-        d30: [addDays(MAX, -29), MAX],
-        d90: [addDays(MAX, -89), MAX],
-        m6: [monthsBack(MAX, 6), MAX],
-        fyprev: [(fy - 1) + '-04-01', fy + '-03-31'],
-        fycur: [fy + '-04-01', MAX],
-      };
+    const fy = fyStartYear(MAX);
+    const P = {
+      all: [MIN, MAX], d30: [addDays(MAX, -29), MAX], d90: [addDays(MAX, -89), MAX], m6: [monthsBack(MAX, 6), MAX],
+      fyprev: [(fy - 1) + '-04-01', fy + '-03-31'], fycur: [fy + '-04-01', MAX],
     };
-    const P = presets();
     for (const k of Object.keys(P)) P[k] = P[k].map(clamp);
-    const apply = (f, t) => {
+    let range = [MIN, MAX], last = '';
+    const setDates = (f, t, quiet) => {
       f = clamp(f || MIN); t = clamp(t || MAX);
       if (f > t) [f, t] = [t, f];
+      range = [f, t];
       from.value = f; to.value = t;
-      const match = Object.keys(P).find((k) => P[k][0] === f && P[k][1] === t);
-      pre.value = match || 'custom';
-      dash.setRange(f === MIN && t === MAX ? null : f, f === MIN && t === MAX ? null : t);
-      try { history.replaceState(null, '', match === 'all' ? location.pathname + location.search : '#' + f + '..' + t); } catch (e) { /* address bar not writable */ }
+      pre.value = Object.keys(P).find((k) => P[k][0] === f && P[k][1] === t) || 'custom';
+      const whole = f === MIN && t === MAX;
+      dash.setRange(whole ? null : f, whole ? null : t);
+      if (!quiet) save();
     };
-    pre.addEventListener('change', () => { if (P[pre.value]) apply(...P[pre.value]); });
-    from.addEventListener('change', () => { if (from.value) apply(from.value, to.value); });
-    to.addEventListener('change', () => { if (to.value) apply(from.value, to.value); });
-    const h = /^#(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
-    if (h) dash.setRange(clamp(h[1]) <= clamp(h[2]) ? clamp(h[1]) : clamp(h[2]), clamp(h[1]) <= clamp(h[2]) ? clamp(h[2]) : clamp(h[1]));
+    pre.addEventListener('change', () => { if (P[pre.value]) setDates(...P[pre.value]); });
+    from.addEventListener('change', () => { if (from.value) setDates(from.value, to.value); });
+    to.addEventListener('change', () => { if (to.value) setDates(from.value, to.value); });
+
+    // ---- Address bar: #v=iroas&t=quarter&ch=Amazon&from=…&to=… ----
+    const save = (push) => {
+      const p = new URLSearchParams();
+      p.set('v', st.v);
+      if (st.tabs[st.v]) p.set('t', st.tabs[st.v]);
+      if (st.v === 'channel' && S.state.ch !== 'All channels') p.set('ch', S.state.ch);
+      if (st.v === 'data') p.set('t', S.state.ds);
+      if (range[0] !== MIN || range[1] !== MAX) { p.set('from', range[0]); p.set('to', range[1]); }
+      const h = '#' + p.toString();
+      if (location.hash !== h) { try { history[push ? 'pushState' : 'replaceState'](null, '', h); } catch (e) { /* not writable */ } }
+      last = h;
+    };
+    const read = () => {
+      const h = location.hash.slice(1);
+      const old = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(h);
+      if (old) return { from: old[1], to: old[2] };
+      const p = new URLSearchParams(h);
+      return { v: p.get('v'), t: p.get('t'), ch: p.get('ch'), from: p.get('from'), to: p.get('to') };
+    };
+
+    // ---- Sub-tabs ----
+    const showTab = (group, name, quiet) => {
+      const btns = [...document.querySelectorAll(`[data-tabs="${group}"] [role="tab"]`)];
+      if (!btns.length) return;
+      if (!btns.some((b) => b.dataset.pane === name)) name = btns[0].dataset.pane;
+      st.tabs[group] = name;
+      btns.forEach((b) => { const on = b.dataset.pane === name; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+      document.querySelectorAll(`[data-tabs-pane="${group}"]`).forEach((p) => { p.hidden = p.dataset.name !== name; });
+      if (!quiet) { dash.redraw(); save(); }
+    };
+    document.querySelectorAll('[data-tabs]').forEach((list) => {
+      const g = list.dataset.tabs;
+      const btns = [...list.querySelectorAll('[role="tab"]')];
+      btns.forEach((b, i) => {
+        b.addEventListener('click', () => showTab(g, b.dataset.pane));
+        b.addEventListener('keydown', (e) => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          const n = btns[(i + (e.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length];
+          showTab(g, n.dataset.pane); n.focus();
+        });
+      });
+      showTab(g, btns[0].dataset.pane, true);
+    });
+
+    // ---- Views ----
+    const mobile = () => window.matchMedia('(max-width: 899px)').matches;
+    const go = (v, { tab, quiet, keepScroll } = {}) => {
+      if (!VIEWS[v]) v = 'overview';
+      st.v = v;
+      document.querySelectorAll('.svr-view').forEach((s) => { s.hidden = s.dataset.view !== v; });
+      document.querySelectorAll('[data-go]').forEach((a) => { if (a.dataset.go === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+      document.getElementById('view-title').textContent = v === 'channel' ? S.state.ch : VIEWS[v];
+      document.title = VIEWS[v] + ' · Spend vs Revenue';
+      if (tab) { if (v === 'data') S.state.ds = tab; else showTab(v, tab, true); }
+      if (mobile()) setNav(false);
+      if (!keepScroll) window.scrollTo(0, 0);
+      if (!quiet) { dash.redraw(); save(true); }
+    };
+    document.querySelectorAll('[data-go]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.dataset.go); }));
+
+    // ---- Sidebar ----
+    const setNav = (open) => {
+      if (mobile()) {
+        app.classList.toggle('nav-open', open);
+        scrim.hidden = !open;
+      } else {
+        app.classList.toggle('nav-off', !open);
+        try { localStorage.setItem('svr-nav', open ? '1' : '0'); } catch (e) { /* storage off */ }
+      }
+      toggle.setAttribute('aria-expanded', String(open));
+    };
+    const navOpen = () => (mobile() ? app.classList.contains('nav-open') : !app.classList.contains('nav-off'));
+    toggle.addEventListener('click', () => {
+      setNav(!navOpen());
+      if (!mobile()) requestAnimationFrame(() => dash.redraw());
+      else if (navOpen()) nav.querySelector('[aria-current]')?.focus();
+    });
+    scrim.addEventListener('click', () => setNav(false));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mobile() && navOpen()) { setNav(false); toggle.focus(); } });
+    let wasMobile = mobile();
+    window.addEventListener('resize', () => {
+      const m = mobile();
+      if (m === wasMobile) return;
+      wasMobile = m;
+      app.classList.remove('nav-open'); scrim.hidden = true;
+      let keep = '1'; try { keep = localStorage.getItem('svr-nav') ?? '1'; } catch (e) { /* storage off */ }
+      app.classList.toggle('nav-off', !m && keep === '0');
+      toggle.setAttribute('aria-expanded', String(navOpen()));
+    });
+    if (!mobile()) { let keep = '1'; try { keep = localStorage.getItem('svr-nav') ?? '1'; } catch (e) { /* storage off */ } if (keep === '0') setNav(false); }
+    else toggle.setAttribute('aria-expanded', 'false');
+
+    // Clicking a channel anywhere opens its deep dive; channel tabs stay put.
+    window.SVRNAV = {
+      onCh: (c, stay) => {
+        if (st.v === 'channel') document.getElementById('view-title').textContent = c;
+        if (!stay && st.v !== 'channel') go('channel');
+        else save();
+      },
+      save: () => save(),
+      span: () => S.fd(S.pd(MIN)) + ' to ' + S.fd(S.pd(MAX)),
+    };
+
+    // ---- Start ----
+    const apply = (h, first) => {
+      if (h.ch) S.state.ch = h.ch;
+      if (h.from && h.to) setDates(h.from, h.to, true);
+      else if (!first) setDates(MIN, MAX, true);
+      go(h.v || 'overview', { tab: h.t, quiet: true, keepScroll: !first });
+    };
+    const h0 = read();
+    if (h0.ch) S.state.ch = h0.ch;
+    if (h0.from && h0.to) { const f = clamp(h0.from), t = clamp(h0.to); range = f <= t ? [f, t] : [t, f]; if (range[0] !== MIN || range[1] !== MAX) dash.setRange(range[0], range[1]); }
+    go(h0.v || 'overview', { tab: h0.t, quiet: true });
+    from.value = range[0]; to.value = range[1];
+    pre.value = Object.keys(P).find((k) => P[k][0] === range[0] && P[k][1] === range[1]) || 'custom';
     dash.load('daily_by_channel', rows);
-    if (h) apply(h[1], h[2]); else { from.value = MIN; to.value = MAX; pre.value = 'all'; }
+    save();
+    const onNav = () => { if (location.hash === last) return; last = location.hash; apply(read(), false); dash.redraw(); };
+    window.addEventListener('popstate', onNav);
+    window.addEventListener('hashchange', onNav);
   })();
 </script>
 </body>
